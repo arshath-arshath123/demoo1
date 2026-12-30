@@ -61,7 +61,7 @@
     },
     {
       title: "Regulate kiln temperature",
-      description: "A correct match activates regulation for five seconds and moves the kiln toward that filament's safe setpoint. Choose the matching target again when regulation expires.",
+      description: "A correct match activates regulation for a short window and moves the kiln toward that filament's safe setpoint. Choose the matching target again when regulation expires.",
       controls: [
         { keys: "MATCH", text: "Correct color starts temperature regulation." },
         { keys: "READINGS", text: "Compare each kiln's live temperature with its target." }
@@ -177,7 +177,7 @@
     ],
     pyrometers: [
       { id: "N1", label: "NORTH NODE", x: 266, zoneIndex: 0, temperature: 36, filament: "green", allowedFilaments: ["green", "blue"], targetTemperature: 45, activated: false, activationTimer: 0, adjacentConveyors: [0], networkLinks: ["N2"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 },
-      { id: "N2", label: "RIDGE NODE", x: 694, zoneIndex: 1, temperature: 60, filament: "green", allowedFilaments: ["yellow", "red"], targetTemperature: 65, activated: false, activationTimer: 0, adjacentConveyors: [1], networkLinks: ["N1"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 }
+      { id: "N2", label: "RIDGE NODE", x: 694, zoneIndex: 1, temperature: 60, filament: "yellow", allowedFilaments: ["yellow", "red"], targetTemperature: 65, activated: false, activationTimer: 0, adjacentConveyors: [1], networkLinks: ["N1"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 }
     ],
     frost: []
   };
@@ -235,10 +235,10 @@
 
     if (state.level.number === 2) {
       state.conveyors.splice(0, state.conveyors.length,
-        { x: 120, direction: 1, cargoPositions: [8, 32, 56, 80] },
-        { x: 350, direction: -1, cargoPositions: [4, 27, 52, 76] },
-        { x: 610, direction: 1, cargoPositions: [10, 36, 61, 84] },
-        { x: 840, direction: -1, cargoPositions: [7, 30, 55, 79] }
+        { x: 90, direction: 1, cargoPositions: [8, 32, 56, 80] },
+        { x: 335, direction: -1, cargoPositions: [4, 27, 52, 76] },
+        { x: 625, direction: 1, cargoPositions: [10, 36, 61, 84] },
+        { x: 870, direction: -1, cargoPositions: [7, 30, 55, 79] }
       );
       state.kilnZones.splice(0, state.kilnZones.length,
         { x: 90, label: "ICE WORKS", initialTemperature: 38, temperature: 38, initialTargetFilament: "green", targetTemperature: 45, heatingRate: 1.55, coolingRate: 8.4, safeLimit: 84, targetFilament: "green", regulatedOnce: false, regulatedTimer: 0, feedback: "READY", feedbackTimer: 0, core: { temperature: 38, temperatureTolerance: 7, meltingThreshold: 101, responseRate: 0.95, warning: false } },
@@ -474,7 +474,7 @@
         type: "gondola platform",
         left: cabinX - halfWidth,
         top: centerY - 13 * scale,
-        right: gondola.x + halfWidth,
+        right: cabinX + halfWidth,
         bottom: centerY + 16 * scale
       });
     });
@@ -568,7 +568,7 @@
   }
 
   function update(delta, time) {
-    if (state.screen !== "playing") return;
+    if (state.screen !== "playing" || delta <= 0) return;
 
     state.elapsed += delta;
     state.conveyorEventTimer = Math.max(0, state.conveyorEventTimer - delta);
@@ -1689,8 +1689,6 @@
     state.screen = "title";
     mainMenu.hidden = false;
     pauseMenu.hidden = true;
-    mainMenu.hidden = false;
-    pauseMenu.hidden = true;
   }
 
   function setPaused(paused) {
@@ -1914,7 +1912,7 @@
     if (["arrowleft", "arrowright", "arrowup", "arrowdown", " ", "enter"].includes(key)) {
       event.preventDefault();
     }
-    if (["tab", "[", "]"].includes(key)) event.preventDefault();
+    if (state.screen === "playing" && ["tab", "[", "]"].includes(key)) event.preventDefault();
     keys.add(key);
 
     if (key === "tab" || key === "[" || key === "]") {
@@ -1942,8 +1940,7 @@
       selectFilament(pyrometer, Number(key) - 1);
     } else if ((key === "enter" || key === " ") &&
       (state.screen === "title" || state.screen === "gameover")) {
-      if (state.screen === "title") resetGame();
-      else resetGame();
+      resetGame();
     }
   });
 
@@ -1968,6 +1965,7 @@
     const pyrometer = pyrometerAt(point);
     if (pyrometer) {
       pointer.active = false;
+      state.selectedPyrometerIndex = state.pyrometers.indexOf(pyrometer);
       const filamentIndex = filamentButtonAt(pyrometer, point);
       if (filamentIndex >= 0) selectFilament(pyrometer, filamentIndex);
       else {
