@@ -41,7 +41,7 @@
     },
     {
       title: "Use a sheave pyrometer",
-      description: "Each pyrometer controls its nearby kiln. Get close and press E, or click the pyrometer panel to calibrate. A short cooldown follows each attempt.",
+      description: "Each interconnected node controls a different nearby kiln. Get close and press E, or click the panel to calibrate. Nodes show their own target temperature, allowed filaments, and active state.",
       controls: [
         { keys: "E", text: "Calibrate the nearest pyrometer when close." },
         { keys: "CLICK", text: "Click a pyrometer panel to calibrate it." }
@@ -49,7 +49,7 @@
     },
     {
       title: "Match the target filament",
-      description: "Read the target color shown by the kiln, then select that same color on its pyrometer. A wrong color reports which filament is needed.",
+      description: "Read the target color shown by each kiln, then select that allowed color on its node. Correct matches activate the node and send a signal to linked nodes; wrong colors report the needed filament.",
       controls: [
         { keys: "1–4", text: "Select red, blue, yellow, or green on the nearest pyrometer." },
         { keys: "CLICK COLOR", text: "Click a colored filament button on either panel." }
@@ -161,8 +161,8 @@
       }
     ],
     pyrometers: [
-      { x: 266, zoneIndex: 0, temperature: 36, filament: "green", feedback: "READY", feedbackTimer: 0 },
-      { x: 694, zoneIndex: 1, temperature: 60, filament: "green", feedback: "READY", feedbackTimer: 0 }
+      { id: "N1", label: "NORTH NODE", x: 266, zoneIndex: 0, temperature: 36, filament: "green", allowedFilaments: ["green", "blue"], targetTemperature: 45, activated: false, activationTimer: 0, networkLinks: ["N2"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 },
+      { id: "N2", label: "RIDGE NODE", x: 694, zoneIndex: 1, temperature: 60, filament: "green", allowedFilaments: ["yellow", "red"], targetTemperature: 65, activated: false, activationTimer: 0, networkLinks: ["N1"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 }
     ],
     frost: []
   };
@@ -186,8 +186,8 @@
     }
     if (footerNote) {
       footerNote.textContent = state.level.number === 2
-        ? "Level 2 · Reversing belts · Crosswind active"
-        : "Level 1 · Stable belts · Crosswind off";
+        ? "Level 2 · Reversing belts · Crosswind active · 4 linked nodes"
+        : "Level 1 · Stable belts · Crosswind off · 2 linked nodes";
     }
   }
 
@@ -219,10 +219,10 @@
         { x: 870, label: "SUMMIT CORE", initialTemperature: 44, temperature: 44, initialTargetFilament: "blue", targetTemperature: 30, heatingRate: 1.5, coolingRate: 7.8, safeLimit: 82, targetFilament: "blue", regulatedOnce: false, regulatedTimer: 0, feedback: "READY", feedbackTimer: 0, core: { temperature: 44, temperatureTolerance: 7, meltingThreshold: 100, responseRate: 0.88, warning: false } }
       );
       state.pyrometers.splice(0, state.pyrometers.length,
-        { x: 205, zoneIndex: 0, temperature: 38, filament: "green", feedback: "READY", feedbackTimer: 0 },
-        { x: 405, zoneIndex: 1, temperature: 64, filament: "green", feedback: "READY", feedbackTimer: 0 },
-        { x: 555, zoneIndex: 2, temperature: 72, filament: "green", feedback: "READY", feedbackTimer: 0 },
-        { x: 755, zoneIndex: 3, temperature: 44, filament: "green", feedback: "READY", feedbackTimer: 0 }
+        { id: "N1", label: "ICE NODE", x: 205, zoneIndex: 0, temperature: 38, filament: "green", allowedFilaments: ["green", "blue"], targetTemperature: 45, activated: false, activationTimer: 0, networkLinks: ["N2"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 },
+        { id: "N2", label: "EAST NODE", x: 405, zoneIndex: 1, temperature: 64, filament: "yellow", allowedFilaments: ["yellow", "red"], targetTemperature: 65, activated: false, activationTimer: 0, networkLinks: ["N1", "N3"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 },
+        { id: "N3", label: "RIDGE NODE", x: 555, zoneIndex: 2, temperature: 72, filament: "red", allowedFilaments: ["red", "yellow"], targetTemperature: 82, activated: false, activationTimer: 0, networkLinks: ["N2", "N4"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 },
+        { id: "N4", label: "SUMMIT NODE", x: 755, zoneIndex: 3, temperature: 44, filament: "blue", allowedFilaments: ["blue", "green"], targetTemperature: 30, activated: false, activationTimer: 0, networkLinks: ["N3"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 }
       );
       state.gondolas.splice(0, state.gondolas.length,
         { x: 170, baseX: 170, range: 74, phase: 0, scale: 0.72, color: "#c8d9d8" },
@@ -240,8 +240,8 @@
         { x: WIDTH - 75, label: "KILN HOUSE", initialTemperature: 60, temperature: 60, initialTargetFilament: "yellow", targetTemperature: 65, heatingRate: 1.4, coolingRate: 9.2, safeLimit: 92, targetFilament: "yellow", regulatedOnce: false, regulatedTimer: 0, feedback: "READY", feedbackTimer: 0, core: { temperature: 60, temperatureTolerance: 10, meltingThreshold: 112, responseRate: 0.75, warning: false } }
       );
       state.pyrometers.splice(0, state.pyrometers.length,
-        { x: 266, zoneIndex: 0, temperature: 36, filament: "green", feedback: "READY", feedbackTimer: 0 },
-        { x: 694, zoneIndex: 1, temperature: 60, filament: "green", feedback: "READY", feedbackTimer: 0 }
+        { id: "N1", label: "NORTH NODE", x: 266, zoneIndex: 0, temperature: 36, filament: "green", allowedFilaments: ["green", "blue"], targetTemperature: 45, activated: false, activationTimer: 0, networkLinks: ["N2"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 },
+        { id: "N2", label: "RIDGE NODE", x: 694, zoneIndex: 1, temperature: 60, filament: "yellow", allowedFilaments: ["yellow", "red"], targetTemperature: 65, activated: false, activationTimer: 0, networkLinks: ["N1"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 }
       );
       state.gondolas.splice(0, state.gondolas.length,
         { x: 276, baseX: 276, range: 0, phase: 0, scale: 0.8, color: "#c8d9d8" },
@@ -274,7 +274,11 @@
     });
     state.pyrometers.forEach((pyrometer) => {
       pyrometer.temperature = state.kilnZones[pyrometer.zoneIndex].temperature;
-      pyrometer.filament = "green";
+      pyrometer.filament = state.kilnZones[pyrometer.zoneIndex].initialTargetFilament;
+      pyrometer.targetTemperature = state.kilnZones[pyrometer.zoneIndex].targetTemperature;
+      pyrometer.activated = false;
+      pyrometer.activationTimer = 0;
+      pyrometer.networkPulse = 0;
       pyrometer.feedback = "READY";
       pyrometer.feedbackTimer = 0;
     });
@@ -319,9 +323,15 @@
   }
 
   function selectFilament(pyrometer, index) {
-    pyrometer.filament = filamentTypes[index].id;
-    pyrometer.feedback = `${filamentTypes[index].label} FILAMENT`;
-    pyrometer.feedbackTimer = 1.2;
+    const filament = filamentTypes[index];
+    if (!pyrometer.allowedFilaments.includes(filament.id)) {
+      pyrometer.feedback = `NODE LIMIT · ${filament.label}`;
+      pyrometer.feedbackTimer = 1.2;
+    } else {
+      pyrometer.filament = filament.id;
+      pyrometer.feedback = `${filament.label} FILAMENT`;
+      pyrometer.feedbackTimer = 1.2;
+    }
     state.gondola.interactionTimer = 0.42;
   }
 
@@ -330,10 +340,22 @@
     const matched = pyrometer.filament === zone.targetFilament;
     if (matched) {
       zone.targetTemperature = safeTemperatures[zone.targetFilament];
+      pyrometer.targetTemperature = zone.targetTemperature;
       zone.regulatedTimer = 5;
       zone.feedback = "ZONE REGULATED";
       zone.feedbackTimer = 5;
+      pyrometer.activated = true;
+      pyrometer.activationTimer = 5;
       pyrometer.feedback = "MATCH · REGULATED";
+      pyrometer.networkPulse = 2.5;
+      pyrometer.networkLinks.forEach((nodeId) => {
+        const linked = state.pyrometers.find((node) => node.id === nodeId);
+        if (linked) {
+          linked.networkPulse = Math.max(linked.networkPulse, 1.8);
+          linked.feedback = "NETWORK SIGNAL";
+          linked.feedbackTimer = 1.8;
+        }
+      });
       state.activationCount += 1;
       state.score += 100;
       zone.regulatedOnce = true;
@@ -555,6 +577,9 @@
     state.pyrometers.forEach((pyrometer) => {
       pyrometer.temperature = state.kilnZones[pyrometer.zoneIndex].temperature;
       pyrometer.feedbackTimer = Math.max(0, pyrometer.feedbackTimer - delta);
+      pyrometer.activationTimer = Math.max(0, pyrometer.activationTimer - delta);
+      pyrometer.networkPulse = Math.max(0, pyrometer.networkPulse - delta);
+      if (pyrometer.activationTimer <= 0) pyrometer.activated = false;
     });
 
     state.frost = state.frost.filter((item) => {
@@ -708,6 +733,22 @@
   }
 
   function drawCable() {
+    context.save();
+    context.setLineDash([6, 8]);
+    context.lineWidth = 1.5;
+    state.pyrometers.forEach((pyrometer) => {
+      pyrometer.networkLinks.forEach((nodeId) => {
+        const linked = state.pyrometers.find((node) => node.id === nodeId);
+        if (!linked || linked.x < pyrometer.x) return;
+        const active = pyrometer.activated || linked.activated || pyrometer.networkPulse > 0 || linked.networkPulse > 0;
+        context.strokeStyle = active ? "rgba(169, 241, 251, 0.82)" : "rgba(145, 167, 167, 0.32)";
+        context.beginPath();
+        context.moveTo(pyrometer.x, cableY(pyrometer.x) - 8);
+        context.quadraticCurveTo((pyrometer.x + linked.x) / 2, 270, linked.x, cableY(linked.x) - 8);
+        context.stroke();
+      });
+    });
+    context.restore();
     state.pyrometers.forEach((pyrometer) => {
       const x = pyrometer.x;
       const y = cableY(x);
@@ -782,11 +823,16 @@
       context.fillRect(x - 58, y - 37, 116, 5);
       context.fillStyle = "#a9f1fb";
       context.fillRect(x - 49, y - 26, 5, 5);
+      context.fillStyle = pyrometer.activated ? "#78d39a" : "#91a7a7";
+      context.font = "7px 'DM Mono', monospace";
+      context.textAlign = "right";
+      context.fillText(pyrometer.activated ? "ACTIVE" : "STANDBY", x + 58, y - 20);
+      context.textAlign = "left";
 
       context.fillStyle = "#c5d5d0";
       context.textAlign = "left";
       context.font = "9px 'DM Mono', monospace";
-      context.fillText(zone.label, x - 39, y - 20);
+      context.fillText(`${pyrometer.id} · ${zone.label}`, x - 39, y - 20);
       context.fillStyle = filamentTypes.find((filament) => filament.id === expected).color;
       context.font = "500 15px 'DM Mono', monospace";
       context.fillText(`${Math.round(pyrometer.temperature)}°C`, x - 48, y + 1);
@@ -796,7 +842,7 @@
       context.fillStyle = activeColor;
       context.fillText(`SET ${pyrometer.filament.toUpperCase()}`, x + 3, y + 6);
       context.fillStyle = "#c5d5d0";
-      context.fillText(`SAFE ${Math.round(zone.targetTemperature)}°`, x - 48, y + 6);
+      context.fillText(`TARGET ${Math.round(pyrometer.targetTemperature)}°`, x - 48, y + 6);
 
       context.fillStyle = "rgba(8, 17, 26, 0.88)";
       context.beginPath();
@@ -805,12 +851,22 @@
       filamentTypes.forEach((filament, filamentIndex) => {
         const buttonX = x - 36 + filamentIndex * 24;
         const selected = filament.id === pyrometer.filament;
+        const allowed = pyrometer.allowedFilaments.includes(filament.id);
+        if (!allowed) {
+          context.strokeStyle = "rgba(145, 167, 167, 0.24)";
+          context.lineWidth = 1;
+          context.beginPath();
+          context.arc(buttonX, y + 20, 8, 0, Math.PI * 2);
+          context.stroke();
+        }
         if (selected) {
           context.fillStyle = `${filament.color}36`;
           context.beginPath();
           context.arc(buttonX, y + 20, 10 + Math.sin(time * 4) * 0.6, 0, Math.PI * 2);
           context.fill();
         }
+        context.save();
+        context.globalAlpha = allowed ? 1 : 0.22;
         context.fillStyle = filament.color;
         context.beginPath();
         context.arc(buttonX, y + 20, selected ? 6 : 4.5, 0, Math.PI * 2);
@@ -820,6 +876,7 @@
           context.lineWidth = 1;
           context.stroke();
         }
+        context.restore();
       });
 
       context.fillStyle = pyrometer.feedbackTimer > 0 ? activeColor : "#91a7a7";
@@ -1285,6 +1342,13 @@
     context.fillStyle = "#f3eee6";
     context.font = "500 17px 'DM Mono', monospace";
     context.fillText(String(state.activationCount).padStart(2, "0"), rightHudX + 14, 67);
+    context.fillStyle = "#91a7a7";
+    context.font = "7px 'DM Mono', monospace";
+    context.fillText(
+      `NODES ${state.pyrometers.filter((node) => node.activated).length}/${state.pyrometers.length}`,
+      rightHudX + 14,
+      77
+    );
     context.strokeStyle = "rgba(177, 190, 221, 0.2)";
     context.lineWidth = 1;
     context.beginPath();
