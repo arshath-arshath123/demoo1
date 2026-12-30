@@ -65,7 +65,7 @@
     },
     {
       title: "Protect the fragile cores",
-      description: "Regulate both zones and protect every core until the 60-second survival timer ends. A flashing CORE WARNING means a kiln is over its safe limit or a core is nearing its melt threshold. Collect glowing frost to cool both kilns and cores.",
+      description: "Regulate all zones and protect every core until the survival timer ends. Crosswind may sway cabins and suspended platforms while still allowing controlled movement. A flashing CORE WARNING means a kiln is over its safe limit or a core is nearing its melt threshold.",
       controls: [
         { keys: "HUD", text: "Track time, points, zone progress, and core status." },
         { keys: "FROST", text: "Steer through glowing frost; a melted core ends the run." }
@@ -103,6 +103,9 @@
     activationCount: 0,
     conveyorEventTimer: 0,
     crosswind: 0,
+    windStrength: 0,
+    swayAngle: 0,
+    swaySpeed: 0.72,
     gondolas: [
       { x: 276, phase: 0, scale: 0.8, color: "#c8d9d8" },
       { x: 703, phase: 1.8, scale: 0.76, color: "#e2b580" }
@@ -204,6 +207,9 @@
     state.activationCount = 0;
     state.conveyorEventTimer = 0;
     state.crosswind = 0;
+    state.windStrength = state.level.crosswindEnabled ? 72 : 0;
+    state.swayAngle = 0;
+    state.swaySpeed = state.level.crosswindEnabled ? 0.72 : 0;
 
     if (state.level.number === 2) {
       state.conveyors.splice(0, state.conveyors.length,
@@ -377,6 +383,15 @@
     state.gondola.interactionCooldown = 1.6;
   }
 
+  function getCabinSwayX(gondola, index) {
+    if (!state.level.crosswindEnabled) return 0;
+    const windOffset = Math.sin(state.swayAngle * Math.PI / 180) *
+      (24 + (state.windStrength / 100) * 18);
+    const cabinOscillation = Math.sin(state.elapsed * state.swaySpeed + gondola.phase) *
+      (4 + index * 0.6);
+    return windOffset + cabinOscillation;
+  }
+
   function getSolidObjects(time) {
     const objects = [];
     state.kilnZones.forEach((zone) => {
@@ -391,27 +406,30 @@
         bottom: 328
       });
     });
-    state.pyrometers.forEach((pyrometer) => {
+    state.pyrometers.forEach((pyrometer, index) => {
+      const swayX = getPyrometerSwayX(pyrometer, index);
       objects.push({
         type: "pyrometer housing",
-        left: pyrometer.x - 64,
+        left: swayX - 64,
         top: 403,
-        right: pyrometer.x + 64,
+        right: swayX + 64,
         bottom: 491
       });
     });
-    state.pyrometers.forEach((pyrometer) => {
+    state.pyrometers.forEach((pyrometer, index) => {
       const platformWidth = state.level.number === 2 ? 54 : 82;
-      objects.push({ type: "service platform", left: pyrometer.x - platformWidth, top: 462, right: pyrometer.x + platformWidth, bottom: 476 });
+      const swayX = getPyrometerSwayX(pyrometer, index);
+      objects.push({ type: "service platform", left: swayX - platformWidth, top: 462, right: swayX + platformWidth, bottom: 476 });
     });
     state.gondolas.forEach((gondola, index) => {
       const scale = gondola.scale;
-      const sway = Math.sin(time * 1.1 + gondola.phase) * 2;
-      const centerY = cableY(gondola.x) + 32 + sway;
+      const sway = Math.sin(time * state.swaySpeed + gondola.phase) * 2;
+      const cabinX = gondola.x + getCabinSwayX(gondola, index);
+      const centerY = cableY(cabinX) + 32 + sway;
       const halfWidth = (state.level.number === 2 ? 17 : 22) * scale;
       objects.push({
         type: "gondola platform",
-        left: gondola.x - halfWidth,
+        left: cabinX - halfWidth,
         top: centerY - 13 * scale,
         right: gondola.x + halfWidth,
         bottom: centerY + 16 * scale
@@ -472,9 +490,19 @@
     }
   }
 
+  function getPyrometerSwayX(pyrometer, index) {
+    if (state.level.crosswindEnabled) {
+      const swayOffset = Math.sin(state.swayAngle * Math.PI / 180) * 34;
+      const oscillation = Math.sin(state.elapsed * state.swaySpeed + index * 1.37) * 5;
+      return pyrometer.x + swayOffset + oscillation;
+    }
+    return pyrometer.x;
+  }
+
   function nearestPyrometer() {
     return state.pyrometers.reduce((nearest, current) =>
-      Math.abs(current.x - state.gondola.x) < Math.abs(nearest.x - state.gondola.x)
+      Math.abs(getPyrometerSwayX(current, state.pyrometers.indexOf(current)) - state.gondola.x) <
+      Math.abs(getPyrometerSwayX(nearest, state.pyrometers.indexOf(nearest)) - state.gondola.x)
         ? current
         : nearest
     );
@@ -502,9 +530,18 @@
     state.elapsed += delta;
     state.conveyorEventTimer = Math.max(0, state.conveyorEventTimer - delta);
     if (state.level.crosswindEnabled) {
-      state.crosswind = Math.sin(state.elapsed * 0.72) * 18;
+      const gust = Math.sin(state.elapsed * 0.31) * 18;
+      const turbulence = Math.sin(state.elapsed * 1.17 + 1.4) * 7;
+      state.windStrength = Math.max(18, Math.min(100, 58 + gust + turbulence));
+      state.swayAngle += ((Math.sin(state.elapsed * state.swaySpeed) *
+        (state.windStrength / 100) * 9) - state.swayAngle) *
+        Math.min(1, delta * 2.4);
+      state.crosswind = Math.sin(state.elapsed * state.swaySpeed) *
+        (18 + state.windStrength * 0.16);
     } else {
       state.crosswind = 0;
+      state.windStrength = 0;
+      state.swayAngle += (0 - state.swayAngle) * Math.min(1, delta * 3);
     }
     if (state.level.number === 2) {
       state.gondolas.forEach((gondola) => {
@@ -674,8 +711,9 @@
       drawStation(zone.x, zone, state.conveyors[Math.min(index, state.conveyors.length - 1)], time, index % 2 === 1);
     });
     drawPyrometers(time);
-    state.gondolas.forEach((gondola) => {
-      drawCabin(gondola.x, time + gondola.phase, gondola.scale, gondola.color);
+    state.gondolas.forEach((gondola, index) => {
+      const cabinX = gondola.x + getCabinSwayX(gondola, index);
+      drawCabin(cabinX, time + gondola.phase, gondola.scale, gondola.color);
     });
     drawSnowfall(time);
   }
@@ -736,21 +774,24 @@
     context.save();
     context.setLineDash([6, 8]);
     context.lineWidth = 1.5;
-    state.pyrometers.forEach((pyrometer) => {
+    state.pyrometers.forEach((pyrometer, index) => {
       pyrometer.networkLinks.forEach((nodeId) => {
         const linked = state.pyrometers.find((node) => node.id === nodeId);
-        if (!linked || linked.x < pyrometer.x) return;
+        const linkedIndex = state.pyrometers.indexOf(linked);
+        if (!linked || linkedIndex < index) return;
         const active = pyrometer.activated || linked.activated || pyrometer.networkPulse > 0 || linked.networkPulse > 0;
         context.strokeStyle = active ? "rgba(169, 241, 251, 0.82)" : "rgba(145, 167, 167, 0.32)";
         context.beginPath();
-        context.moveTo(pyrometer.x, cableY(pyrometer.x) - 8);
-        context.quadraticCurveTo((pyrometer.x + linked.x) / 2, 270, linked.x, cableY(linked.x) - 8);
+        const pyrometerX = getPyrometerSwayX(pyrometer, index);
+        const linkedX = getPyrometerSwayX(linked, linkedIndex);
+        context.moveTo(pyrometerX, cableY(pyrometerX) - 8);
+        context.quadraticCurveTo((pyrometerX + linkedX) / 2, 270, linkedX, cableY(linkedX) - 8);
         context.stroke();
       });
     });
     context.restore();
-    state.pyrometers.forEach((pyrometer) => {
-      const x = pyrometer.x;
+    state.pyrometers.forEach((pyrometer, index) => {
+      const x = getPyrometerSwayX(pyrometer, index);
       const y = cableY(x);
       const platformWidth = state.level.number === 2 ? 54 : 82;
       context.strokeStyle = "rgba(54, 72, 81, 0.78)";
@@ -806,7 +847,7 @@
 
   function drawPyrometers(time) {
     state.pyrometers.forEach((pyrometer, index) => {
-      const x = pyrometer.x;
+      const x = getPyrometerSwayX(pyrometer, index);
       const y = 446;
       const zone = state.kilnZones[pyrometer.zoneIndex];
       const expected = zone.targetFilament;
@@ -1025,6 +1066,7 @@
     const y = cableY(x) + 32 + sway;
     context.save();
     context.translate(x, y);
+    context.rotate(state.swayAngle * Math.PI / 180 * 0.42);
     context.scale(scale, scale);
     context.strokeStyle = "#344957";
     context.lineWidth = 2;
@@ -1263,6 +1305,23 @@
     context.restore();
   }
 
+  function drawWindIndicator(time) {
+    if (!state.level.crosswindEnabled) return;
+    const strength = Math.round(state.windStrength);
+    const direction = state.crosswind >= 0 ? "E" : "W";
+    context.fillStyle = "rgba(13, 18, 33, 0.68)";
+    context.beginPath();
+    context.roundRect(786, 100, 150, 34, 7);
+    context.fill();
+    context.strokeStyle = "rgba(169, 241, 251, 0.28)";
+    context.stroke();
+    context.fillStyle = strength > 75 ? "#ff8175" : "#a9f1fb";
+    context.textAlign = "center";
+    context.font = "9px 'DM Mono', monospace";
+    context.fillText(`WIND ${direction} ${strength} · ${state.swayAngle.toFixed(1)}°`, 861, 121);
+    context.textAlign = "left";
+  }
+
   function drawHud() {
     context.fillStyle = "rgba(13, 18, 33, 0.68)";
     context.beginPath();
@@ -1492,6 +1551,7 @@
     drawGondola();
 
     if (state.screen !== "title") drawHud();
+    drawWindIndicator(time);
     drawCoreWarning(time);
     drawConveyorEvent(time);
     drawLevelGuide();
@@ -1572,17 +1632,19 @@
   }
 
   function pyrometerAt(point) {
-    return state.pyrometers.find((pyrometer) =>
-      Math.abs(point.x - pyrometer.x) <= 64 &&
+    return state.pyrometers.find((pyrometer, index) =>
+      Math.abs(point.x - getPyrometerSwayX(pyrometer, index)) <= 64 &&
       point.y >= 403 && point.y <= 491
     );
   }
 
   function filamentButtonAt(pyrometer, point) {
     if (Math.abs(point.y - 466) > 11) return -1;
-    const index = Math.round((point.x - (pyrometer.x - 36)) / 24);
+    const pyrometerIndex = state.pyrometers.indexOf(pyrometer);
+    const swayX = getPyrometerSwayX(pyrometer, pyrometerIndex);
+    const index = Math.round((point.x - (swayX - 36)) / 24);
     if (index < 0 || index >= filamentTypes.length) return -1;
-    return Math.abs(point.x - (pyrometer.x - 36 + index * 24)) <= 10 ? index : -1;
+    return Math.abs(point.x - (swayX - 36 + index * 24)) <= 10 ? index : -1;
   }
 
   window.addEventListener("keydown", (event) => {
@@ -1599,7 +1661,8 @@
     } else if (key === "e" && !event.repeat && state.screen === "playing" &&
       state.gondola.interactionCooldown <= 0) {
       const pyrometer = nearestPyrometer();
-      if (Math.abs(pyrometer.x - state.gondola.x) <= 140 &&
+      const pyrometerIndex = state.pyrometers.indexOf(pyrometer);
+      if (Math.abs(getPyrometerSwayX(pyrometer, pyrometerIndex) - state.gondola.x) <= 140 &&
         Math.abs(446 - state.gondola.y) <= 130) {
         calibratePyrometer(pyrometer);
       } else {
@@ -1608,7 +1671,8 @@
       }
     } else if (/^[1-4]$/.test(key) && state.screen === "playing") {
       const pyrometer = state.pyrometers.reduce((nearest, current) =>
-        Math.abs(current.x - state.gondola.x) < Math.abs(nearest.x - state.gondola.x)
+        Math.abs(getPyrometerSwayX(current, state.pyrometers.indexOf(current)) - state.gondola.x) <
+        Math.abs(getPyrometerSwayX(nearest, state.pyrometers.indexOf(nearest)) - state.gondola.x)
           ? current
           : nearest
       );
