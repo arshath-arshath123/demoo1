@@ -99,8 +99,9 @@ canvas {
 
 .game-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 26px;
+  gap: 12px 22px;
   padding: 15px 3px 0;
   color: #7e88a0;
   font-size: 9px;
@@ -134,6 +135,160 @@ kbd {
   text-transform: none;
 }
 
+.tutorial-trigger,
+.tutorial-button,
+.tutorial-close {
+  border: 1px solid rgba(177, 190, 221, 0.22);
+  border-radius: 6px;
+  color: #e6ebf4;
+  background: rgba(32, 42, 64, 0.84);
+  font: 10px "DM Mono", "Courier New", monospace;
+  cursor: pointer;
+}
+
+.tutorial-trigger {
+  padding: 7px 10px;
+  color: #ffd08b;
+  border-color: rgba(255, 190, 110, 0.34);
+}
+
+.tutorial-trigger:hover,
+.tutorial-button:hover,
+.tutorial-close:hover {
+  background: #2b3854;
+}
+
+.tutorial-trigger:focus-visible,
+.tutorial-button:focus-visible,
+.tutorial-close:focus-visible {
+  outline: 2px solid #a9f1fb;
+  outline-offset: 3px;
+}
+
+.tutorial-dialog {
+  position: fixed;
+  width: min(520px, calc(100vw - 32px));
+  max-width: none;
+  margin: auto;
+  padding: 28px;
+  border: 1px solid rgba(169, 241, 251, 0.28);
+  border-radius: 14px;
+  color: #f5f2e9;
+  background:
+    radial-gradient(ellipse at 100% 0, rgba(91, 131, 167, 0.18), transparent 48%),
+    #141c30;
+  box-shadow: 0 24px 90px rgba(0, 0, 0, 0.54);
+}
+
+.tutorial-dialog::backdrop {
+  background: rgba(5, 9, 20, 0.74);
+  backdrop-filter: blur(4px);
+}
+
+.tutorial-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 30px;
+  height: 30px;
+  font-size: 16px;
+}
+
+.tutorial-eyebrow,
+.tutorial-progress {
+  color: #a9f1fb;
+  font: 9px "DM Mono", "Courier New", monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tutorial-eyebrow {
+  margin: 0 42px 18px 0;
+}
+
+.tutorial-progress {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #9da9c0;
+}
+
+.tutorial-progress progress {
+  width: 100%;
+  height: 5px;
+  accent-color: #a9f1fb;
+}
+
+.tutorial-dialog h2 {
+  margin: 22px 0 8px;
+  font-size: clamp(22px, 5vw, 30px);
+  letter-spacing: -0.045em;
+}
+
+.tutorial-description {
+  min-height: 48px;
+  margin: 0;
+  color: #c4ccda;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.tutorial-controls {
+  display: grid;
+  gap: 9px;
+  margin: 22px 0 26px;
+  padding: 0;
+  list-style: none;
+}
+
+.tutorial-controls li {
+  display: grid;
+  grid-template-columns: minmax(100px, 132px) 1fr;
+  align-items: center;
+  gap: 12px;
+  color: #d2d9e5;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.tutorial-controls kbd {
+  justify-self: start;
+  min-width: 46px;
+  padding: 6px 8px;
+  color: #f7d49f;
+  border-color: rgba(255, 190, 110, 0.26);
+  background: rgba(255, 190, 110, 0.07);
+}
+
+.tutorial-navigation {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tutorial-button {
+  min-width: 92px;
+  padding: 10px 13px;
+}
+
+.tutorial-back:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.tutorial-next,
+.tutorial-finish {
+  margin-left: auto;
+  color: #10172b;
+  border-color: #a9f1fb;
+  background: #a9f1fb;
+}
+
+.tutorial-next:hover,
+.tutorial-finish:hover {
+  background: #c8f7fb;
+}
+
 @media (max-width: 640px) {
   body {
     padding: 22px 14px;
@@ -144,7 +299,6 @@ kbd {
   }
 
   .game-footer {
-    flex-wrap: wrap;
     gap: 10px 18px;
     font-size: 8px;
   }
@@ -152,5 +306,15 @@ kbd {
   .footer-note {
     width: 100%;
     margin-left: 0 !important;
+  }
+
+  .tutorial-dialog {
+    padding: 24px 20px;
+  }
+
+  .tutorial-controls li {
+    grid-template-columns: minmax(82px, 108px) 1fr;
+    gap: 8px;
+    font-size: 11px;
   }
 }

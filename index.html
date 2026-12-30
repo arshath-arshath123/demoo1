@@ -26,11 +26,28 @@
       </section>
 
       <footer class="game-footer">
-        <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move <span class="footer-divider">·</span> arrows too</p>
-        <p><kbd>1</kbd>–<kbd>4</kbd> / click filaments <span class="footer-divider">·</span> <kbd>E</kbd> nearby</p>
+        <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move <span class="footer-divider">·</span> arrows / mouse steer</p>
+        <p><kbd>1</kbd>–<kbd>4</kbd> / click colors <span class="footer-divider">·</span> <kbd>E</kbd> nearby / click panel</p>
         <p><kbd>P</kbd> pause <span class="footer-divider">·</span> <kbd>ENTER</kbd> start</p>
         <p class="footer-note">Level 1 · Stable belts · Crosswind off</p>
+        <button class="tutorial-trigger" id="tutorial-open" type="button">How to play</button>
       </footer>
     </main>
+    <dialog class="tutorial-dialog" id="tutorial-dialog" aria-labelledby="tutorial-title" aria-describedby="tutorial-description">
+      <button class="tutorial-close" id="tutorial-close" type="button" aria-label="Close tutorial">×</button>
+      <p class="tutorial-eyebrow">ALPINE FLIGHT MANUAL</p>
+      <div class="tutorial-progress">
+        <span id="tutorial-step-count" aria-live="polite">STEP 1 OF 5</span>
+        <progress id="tutorial-progress" max="5" value="1" aria-label="Tutorial progress"></progress>
+      </div>
+      <h2 id="tutorial-title"></h2>
+      <p class="tutorial-description" id="tutorial-description"></p>
+      <ul class="tutorial-controls" id="tutorial-controls" aria-label="Controls for this step"></ul>
+      <nav class="tutorial-navigation" aria-label="Tutorial steps">
+        <button class="tutorial-button tutorial-back" id="tutorial-back" type="button">Back</button>
+        <button class="tutorial-button tutorial-next" id="tutorial-next" type="button">Next</button>
+        <button class="tutorial-button tutorial-finish" id="tutorial-finish" type="button" hidden>Finish tutorial</button>
+      </nav>
+    </dialog>
   </body>
 </html>

@@ -21,6 +21,59 @@
     conveyorReversalEnabled: false,
     fixedTargetColors: true
   };
+  const tutorialSteps = [
+    {
+      title: "Move through the gondola",
+      description: "Guide the operator around the work area and approach either kiln station. The gondola stays inside the screen and solid objects block your path.",
+      controls: [
+        { keys: "ARROWS / WASD", text: "Move in four directions." },
+        { keys: "MOUSE / TOUCH", text: "Point inside the canvas to steer horizontally." }
+      ]
+    },
+    {
+      title: "Use a sheave pyrometer",
+      description: "Each pyrometer controls its nearby kiln. Get close and press E, or click the pyrometer panel to calibrate. A short cooldown follows each attempt.",
+      controls: [
+        { keys: "E", text: "Calibrate the nearest pyrometer when close." },
+        { keys: "CLICK", text: "Click a pyrometer panel to calibrate it." }
+      ]
+    },
+    {
+      title: "Match the target filament",
+      description: "Read the target color shown by the kiln, then select that same color on its pyrometer. A wrong color reports which filament is needed.",
+      controls: [
+        { keys: "1–4", text: "Select red, blue, yellow, or green on the nearest pyrometer." },
+        { keys: "CLICK COLOR", text: "Click a colored filament button on either panel." }
+      ]
+    },
+    {
+      title: "Regulate kiln temperature",
+      description: "A correct match activates regulation for five seconds and moves the kiln toward that filament's safe setpoint. Choose the matching target again when regulation expires.",
+      controls: [
+        { keys: "MATCH", text: "Correct color starts temperature regulation." },
+        { keys: "READINGS", text: "Compare each kiln's live temperature with its target." }
+      ]
+    },
+    {
+      title: "Protect the fragile cores",
+      description: "Watch kiln and core readings. A flashing CORE WARNING means a zone is over its safe limit or a core is nearing its melt threshold. Collect glowing frost to cool both kilns and cores.",
+      controls: [
+        { keys: "HUD", text: "Track the hottest zone and your successful activations." },
+        { keys: "FROST", text: "Steer through glowing frost; a melted core ends the run." }
+      ]
+    }
+  ];
+  const tutorialDialog = document.getElementById("tutorial-dialog");
+  const tutorialTitle = document.getElementById("tutorial-title");
+  const tutorialDescription = document.getElementById("tutorial-description");
+  const tutorialControlList = document.getElementById("tutorial-controls");
+  const tutorialStepCount = document.getElementById("tutorial-step-count");
+  const tutorialProgress = document.getElementById("tutorial-progress");
+  const tutorialBack = document.getElementById("tutorial-back");
+  const tutorialNext = document.getElementById("tutorial-next");
+  const tutorialFinish = document.getElementById("tutorial-finish");
+  let tutorialStep = 0;
+  let tutorialReturnScreen = "title";
 
   const state = {
     screen: "title",
@@ -1111,6 +1164,34 @@
     context.textAlign = "left";
   }
 
+  function renderTutorialStep() {
+    const step = tutorialSteps[tutorialStep];
+    tutorialStepCount.textContent = `STEP ${tutorialStep + 1} OF ${tutorialSteps.length}`;
+    tutorialProgress.value = tutorialStep + 1;
+    tutorialTitle.textContent = step.title;
+    tutorialDescription.textContent = step.description;
+    tutorialControlList.replaceChildren(...step.controls.map((control) => {
+      const item = document.createElement("li");
+      const keysLabel = document.createElement("kbd");
+      const action = document.createElement("span");
+      keysLabel.textContent = control.keys;
+      action.textContent = control.text;
+      item.append(keysLabel, action);
+      return item;
+    }));
+    tutorialBack.disabled = tutorialStep === 0;
+    tutorialNext.hidden = tutorialStep === tutorialSteps.length - 1;
+    tutorialFinish.hidden = tutorialStep !== tutorialSteps.length - 1;
+  }
+
+  function openTutorial() {
+    tutorialReturnScreen = state.screen;
+    if (state.screen === "playing") state.screen = "paused";
+    tutorialStep = 0;
+    renderTutorialStep();
+    tutorialDialog.showModal();
+  }
+
   function drawOverlay(title, lines, accent) {
     context.fillStyle = "rgba(10, 14, 27, 0.56)";
     context.fillRect(0, 0, WIDTH, HEIGHT);
@@ -1178,6 +1259,27 @@
     requestAnimationFrame(frame);
   }
 
+  document.getElementById("tutorial-open").addEventListener("click", openTutorial);
+  document.getElementById("tutorial-close").addEventListener("click", () => tutorialDialog.close());
+  tutorialBack.addEventListener("click", () => {
+    if (tutorialStep > 0) {
+      tutorialStep -= 1;
+      renderTutorialStep();
+    }
+  });
+  tutorialNext.addEventListener("click", () => {
+    if (tutorialStep < tutorialSteps.length - 1) {
+      tutorialStep += 1;
+      renderTutorialStep();
+    }
+  });
+  tutorialFinish.addEventListener("click", () => tutorialDialog.close());
+  tutorialDialog.addEventListener("close", () => {
+    if (tutorialReturnScreen === "playing" && state.screen === "paused") {
+      state.screen = "playing";
+    }
+  });
+
   function setPointer(event) {
     const bounds = canvas.getBoundingClientRect();
     pointer.x = (event.clientX - bounds.left) * WIDTH / bounds.width;
@@ -1206,6 +1308,7 @@
   }
 
   window.addEventListener("keydown", (event) => {
+    if (tutorialDialog.open) return;
     const key = event.key.toLowerCase();
     if (["arrowleft", "arrowright", "arrowup", "arrowdown", " ", "enter"].includes(key)) {
       event.preventDefault();

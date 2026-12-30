@@ -8,9 +8,10 @@ Open `index.html` in a modern browser.
 
 ## Controls
 
-- Move with the arrow keys or **W**/**A**/**S**/**D**. You can also steer horizontally with the mouse or touch.
-- Each kiln displays its target filament color. Select the matching red, blue, yellow, or green filament with **1–4** or by clicking its sheave pyrometer.
-- Move near a sheave and press **E** to regulate its kiln zone. Each zone has its own temperature, safe setpoint, heating rate, and cooling rate; a correct match drives its temperature toward that setpoint. Clicking a pyrometer can also calibrate it.
+- Move with the arrow keys or **W**/**A**/**S**/**D**. Point or touch inside the canvas to steer horizontally.
+- Each kiln displays its target filament color. Select the matching red, blue, yellow, or green filament with **1–4** or by clicking a color button on its pyrometer.
+- Move near a sheave and press **E** to calibrate its pyrometer, or click the pyrometer panel. Each zone has its own temperature, safe setpoint, heating rate, and cooling rate; a correct match drives its temperature toward that setpoint.
+- Select **How to play** below the canvas for a five-step interactive tutorial covering movement, calibration, color matching, temperature regulation, and core safety. Use Back/Next to navigate; opening it during a flight pauses the game.
 - Level 1 is a guided, calm starter stage with stable conveyors and crosswind disabled. Its platforms provide clear routes to both pyrometers.
 - The HUD counts successful activations. Levels configured for conveyor reversal flip both adjacent belts every third success; belt cargo and nearby gondola drift follow the new direction.
 - Press **Enter** or click to start or restart.
