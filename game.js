@@ -1,0 +1,697 @@
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("game-canvas");
+  const context = canvas.getContext("2d");
+  const WIDTH = canvas.width;
+  const HEIGHT = canvas.height;
+  const keys = new Set();
+  const pointer = { active: false, x: WIDTH / 2 };
+
+  const state = {
+    screen: "title",
+    elapsed: 0,
+    score: 0,
+    heat: 36,
+    spawnTimer: 0,
+    lastFrame: 0,
+    gondola: {
+      x: WIDTH / 2,
+      y: 337,
+      speed: 390,
+      verticalSpeed: 220,
+      animation: "idle",
+      animationTime: 0,
+      interactionTimer: 0,
+      interactionCooldown: 0,
+      facing: 1
+    },
+    frost: []
+  };
+
+  const mountainLayers = [
+    { base: 421, color: "#91aebc", shade: "#7896a8", snow: "#e7f2ef", peaks: [[-90, 145], [95, 205], [283, 160], [470, 235], [665, 175], [845, 220], [1040, 155]] },
+    { base: 477, color: "#637f91", shade: "#526c80", snow: "#d9e8e7", peaks: [[-120, 115], [80, 175], [255, 130], [440, 195], [605, 142], [790, 184], [1000, 135]] }
+  ];
+
+  function resetGame() {
+    state.screen = "playing";
+    state.elapsed = 0;
+    state.score = 0;
+    state.heat = 36;
+    state.spawnTimer = 0.3;
+    state.gondola.x = WIDTH / 2;
+    state.gondola.y = 337;
+    state.gondola.animation = "idle";
+    state.gondola.interactionTimer = 0;
+    state.gondola.interactionCooldown = 0;
+    state.frost = [];
+    for (let i = 0; i < 4; i += 1) spawnFrost();
+  }
+
+  function spawnFrost() {
+    state.frost.push({
+      x: 100 + Math.random() * (WIDTH - 200),
+      y: 286 + Math.random() * 52,
+      phase: Math.random() * Math.PI * 2
+    });
+  }
+
+  function update(delta) {
+    if (state.screen !== "playing") return;
+
+    state.elapsed += delta;
+    state.heat = Math.min(100, state.heat + delta * 5.2);
+    state.spawnTimer -= delta;
+    if (state.spawnTimer <= 0 && state.frost.length < 5) {
+      spawnFrost();
+      state.spawnTimer = 1.15;
+    }
+
+    const direction = Number(keys.has("ArrowRight") || keys.has("d")) -
+      Number(keys.has("ArrowLeft") || keys.has("a"));
+    const verticalDirection = Number(keys.has("arrowdown") || keys.has("s")) -
+      Number(keys.has("arrowup") || keys.has("w"));
+    let movingHorizontally = direction !== 0;
+    if (pointer.active) {
+      const difference = pointer.x - state.gondola.x;
+      movingHorizontally = Math.abs(difference) > 1;
+      if (movingHorizontally) state.gondola.facing = Math.sign(difference);
+      state.gondola.x += Math.sign(difference) *
+        Math.min(Math.abs(difference), state.gondola.speed * delta);
+    } else {
+      state.gondola.x += direction * state.gondola.speed * delta;
+    }
+    state.gondola.x = Math.max(42, Math.min(WIDTH - 42, state.gondola.x));
+    if (direction !== 0) state.gondola.facing = direction;
+    const minimumY = cableY(state.gondola.x) + 31;
+    state.gondola.y += verticalDirection * state.gondola.verticalSpeed * delta;
+    state.gondola.y = Math.max(minimumY, Math.min(HEIGHT - 52, state.gondola.y));
+    state.gondola.animationTime += delta;
+    state.gondola.interactionTimer = Math.max(0, state.gondola.interactionTimer - delta);
+    state.gondola.interactionCooldown = Math.max(0, state.gondola.interactionCooldown - delta);
+    state.gondola.animation = state.gondola.interactionTimer > 0
+      ? "interacting"
+      : movingHorizontally || verticalDirection !== 0
+        ? "walking"
+        : "idle";
+
+    state.frost = state.frost.filter((item) => {
+      const dx = item.x - state.gondola.x;
+      const dy = item.y - state.gondola.y;
+      if (Math.hypot(dx, dy) < 38) {
+        state.score += 1;
+        state.heat = Math.max(0, state.heat - 17);
+        return false;
+      }
+      return true;
+    });
+
+    if (state.heat >= 100) state.screen = "gameover";
+  }
+
+  function drawBackground(time) {
+    const sky = context.createLinearGradient(0, 0, 0, HEIGHT);
+    sky.addColorStop(0, "#7ca4ba");
+    sky.addColorStop(0.48, "#bbd0d5");
+    sky.addColorStop(0.82, "#f1d4bb");
+    sky.addColorStop(1, "#e5b99d");
+    context.fillStyle = sky;
+    context.fillRect(0, 0, WIDTH, HEIGHT);
+
+    const glow = context.createRadialGradient(738, 160, 12, 738, 160, 150);
+    glow.addColorStop(0, "rgba(255, 233, 199, 0.8)");
+    glow.addColorStop(1, "rgba(255, 233, 199, 0)");
+    context.fillStyle = glow;
+    context.fillRect(570, 0, 340, 330);
+    context.fillStyle = "rgba(255, 227, 186, 0.88)";
+    context.beginPath();
+    context.arc(738, 160, 32, 0, Math.PI * 2);
+    context.fill();
+    mountainLayers.forEach((layer, index) => {
+      layer.peaks.forEach((peak, peakIndex) => {
+        drawMountain(peak[0], layer.base, 250 + (peakIndex % 2) * 28, peak[1], layer);
+      });
+      if (index === 0) {
+        const veil = context.createLinearGradient(0, 320, 0, 485);
+        veil.addColorStop(0, "rgba(225, 238, 236, 0)");
+        veil.addColorStop(1, "rgba(225, 238, 236, 0.28)");
+        context.fillStyle = veil;
+        context.fillRect(0, 320, WIDTH, 165);
+      }
+    });
+
+    drawCloud((time * 9 + 125) % (WIDTH + 260) - 130, 132, 1.08, 0.32);
+    drawCloud((time * 6 + 520) % (WIDTH + 300) - 150, 214, 1.35, 0.27);
+    drawCloud((time * 11 + 870) % (WIDTH + 240) - 120, 288, 0.92, 0.22);
+    drawCloud((WIDTH - time * 5 + 300) % (WIDTH + 280) - 140, 361, 1.7, 0.15);
+    drawCliffs(time);
+    drawCable();
+    drawStation(75, "HIGH CAMP", time, false);
+    drawStation(WIDTH - 75, "KILN HOUSE", time, true);
+    drawCabin(276, time, 0.8, "#c8d9d8");
+    drawCabin(703, time + 1.8, 0.76, "#e2b580");
+    drawSnowfall(time);
+  }
+
+  function drawMountain(x, base, width, height, layer) {
+    const peakX = x + width * 0.48;
+    const peakY = base - height;
+    context.beginPath();
+    context.moveTo(x, base);
+    context.lineTo(x + width * 0.24, base - height * 0.34);
+    context.lineTo(x + width * 0.37, base - height * 0.27);
+    context.lineTo(peakX, peakY);
+    context.lineTo(x + width * 0.61, base - height * 0.3);
+    context.lineTo(x + width * 0.75, base - height * 0.22);
+    context.lineTo(x + width, base);
+    context.closePath();
+    context.fillStyle = layer.color;
+    context.fill();
+    context.beginPath();
+    context.moveTo(peakX, peakY);
+    context.lineTo(x + width * 0.61, base - height * 0.3);
+    context.lineTo(x + width, base);
+    context.lineTo(x + width * 0.57, base);
+    context.closePath();
+    context.fillStyle = layer.shade;
+    context.fill();
+    context.beginPath();
+    context.moveTo(peakX, peakY);
+    context.lineTo(x + width * 0.39, base - height * 0.77);
+    context.lineTo(x + width * 0.46, base - height * 0.81);
+    context.lineTo(x + width * 0.43, base - height * 0.67);
+    context.lineTo(x + width * 0.52, base - height * 0.73);
+    context.lineTo(x + width * 0.6, base - height * 0.61);
+    context.lineTo(x + width * 0.58, base - height * 0.43);
+    context.closePath();
+    context.fillStyle = layer.snow;
+    context.fill();
+  }
+
+  function drawCloud(x, y, scale, opacity) {
+    context.save();
+    context.fillStyle = `rgba(246, 250, 246, ${opacity})`;
+    context.beginPath();
+    context.ellipse(x, y, 74 * scale, 17 * scale, 0, 0, Math.PI * 2);
+    context.ellipse(x + 37 * scale, y - 8 * scale, 48 * scale, 20 * scale, 0, 0, Math.PI * 2);
+    context.ellipse(x - 39 * scale, y - 5 * scale, 38 * scale, 15 * scale, 0, 0, Math.PI * 2);
+    context.ellipse(x + 2 * scale, y + 3 * scale, 56 * scale, 12 * scale, 0, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+
+  function cableY(x) {
+    const progress = (x - 48) / (WIDTH - 96);
+    return 288 + 37 * 2 * progress * (1 - progress);
+  }
+
+  function drawCable() {
+    [266, 694].forEach((x) => {
+      const y = cableY(x);
+      context.strokeStyle = "rgba(54, 72, 81, 0.78)";
+      context.lineWidth = 7;
+      context.beginPath();
+      context.moveTo(x - 24, 468);
+      context.lineTo(x - 11, y - 2);
+      context.lineTo(x + 12, y - 2);
+      context.lineTo(x + 28, 468);
+      context.stroke();
+      context.strokeStyle = "rgba(226, 238, 236, 0.55)";
+      context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(x - 17, 440);
+      context.lineTo(x - 8, y + 1);
+      context.moveTo(x + 19, 440);
+      context.lineTo(x + 8, y + 1);
+      context.stroke();
+      context.fillStyle = "#415a67";
+      context.fillRect(x - 24, y - 8, 49, 8);
+      context.fillStyle = "#c8d8d6";
+      context.beginPath();
+      context.arc(x - 8, y - 1, 4, 0, Math.PI * 2);
+      context.arc(x + 8, y - 1, 4, 0, Math.PI * 2);
+      context.fill();
+    });
+
+    context.strokeStyle = "rgba(40, 54, 67, 0.88)";
+    context.lineWidth = 5;
+    context.beginPath();
+    context.moveTo(48, 288);
+    context.quadraticCurveTo(WIDTH / 2, 325, WIDTH - 48, 288);
+    context.stroke();
+    context.strokeStyle = "#d6e0d9";
+    context.lineWidth = 1.25;
+    context.beginPath();
+    context.moveTo(48, 287);
+    context.quadraticCurveTo(WIDTH / 2, 324, WIDTH - 48, 287);
+    context.stroke();
+    context.strokeStyle = "rgba(234, 239, 230, 0.4)";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.moveTo(48, 293);
+    context.quadraticCurveTo(WIDTH / 2, 330, WIDTH - 48, 293);
+    context.stroke();
+  }
+
+  function drawStation(x, label, time, glowing) {
+    const y = 278;
+    const heat = glowing ? 1 + Math.sin(time * 2) * 0.12 : 0.58;
+    context.fillStyle = "#526674";
+    context.fillRect(x - 43, y - 20, 86, 69);
+    context.fillStyle = "#364b58";
+    context.fillRect(x - 35, y - 31, 70, 18);
+    context.fillStyle = "#e5eeea";
+    context.beginPath();
+    context.moveTo(x - 43, y - 20);
+    context.lineTo(x, y - 43);
+    context.lineTo(x + 43, y - 20);
+    context.closePath();
+    context.fill();
+    context.fillStyle = "#849aa0";
+    context.beginPath();
+    context.moveTo(x + 3, y - 41);
+    context.lineTo(x + 43, y - 20);
+    context.lineTo(x - 7, y - 20);
+    context.closePath();
+    context.fill();
+
+    context.fillStyle = "#253a47";
+    context.fillRect(x - 30, y - 9, 60, 42);
+    context.fillStyle = "#a9b9b8";
+    context.fillRect(x - 25, y - 5, 50, 4);
+    context.fillStyle = "#172a35";
+    context.fillRect(x - 18, y + 5, 36, 28);
+    context.save();
+    context.shadowColor = glowing ? "#ff9c54" : "#ffd08b";
+    context.shadowBlur = 20 * heat;
+    context.fillStyle = glowing ? `rgba(255, 139, 66, ${0.72 * heat})` : "rgba(255, 191, 117, 0.5)";
+    context.fillRect(x - 12, y + 13, 24, 20);
+    context.restore();
+    context.fillStyle = "#293943";
+    context.fillRect(x - 7, y + 17, 14, 16);
+    context.fillStyle = "#d3d9d0";
+    context.fillRect(x - 39, y + 34, 78, 5);
+
+    context.fillStyle = "#3e5058";
+    context.fillRect(x + 23, y - 63, 13, 42);
+    context.fillStyle = "#d9e5e1";
+    context.fillRect(x + 20, y - 66, 19, 5);
+    for (let puff = 0; puff < 3; puff += 1) {
+      const drift = (time * 13 + puff * 17) % 38;
+      context.fillStyle = `rgba(238, 244, 239, ${0.16 - puff * 0.035})`;
+      context.beginPath();
+      context.arc(x + 29 + drift * 0.28, y - 72 - drift, 5 + puff * 2 + drift * 0.08, 0, Math.PI * 2);
+      context.fill();
+    }
+
+    context.fillStyle = "#364953";
+    context.fillRect(x - 51, y + 42, 102, 9);
+    context.fillStyle = "#e4ece6";
+    context.fillRect(x - 51, y + 40, 102, 3);
+    context.fillStyle = "#d7e2df";
+    context.font = "9px 'DM Mono', monospace";
+    context.textAlign = "center";
+    context.fillText(label, x, y + 65);
+  }
+
+  function drawCabin(x, time, scale, color) {
+    const sway = Math.sin(time * 1.1 + x) * 2;
+    const y = cableY(x) + 32 + sway;
+    context.save();
+    context.translate(x, y);
+    context.scale(scale, scale);
+    context.strokeStyle = "#344957";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(0, -25);
+    context.lineTo(0, -12);
+    context.stroke();
+    context.fillStyle = "#304552";
+    context.beginPath();
+    context.roundRect(-22, -13, 44, 29, 7);
+    context.fill();
+    context.fillStyle = color;
+    context.beginPath();
+    context.roundRect(-17, -9, 34, 21, 5);
+    context.fill();
+    context.fillStyle = "#526d79";
+    context.beginPath();
+    context.roundRect(-12, -6, 24, 14, 4);
+    context.fill();
+    context.fillStyle = "rgba(248, 239, 212, 0.88)";
+    context.fillRect(-2, -3, 4, 11);
+    context.restore();
+  }
+
+  function drawCliffs(time) {
+    const rock = context.createLinearGradient(0, 420, 0, HEIGHT);
+    rock.addColorStop(0, "#516471");
+    rock.addColorStop(0.35, "#344650");
+    rock.addColorStop(1, "#1c2a33");
+    context.fillStyle = rock;
+    context.beginPath();
+    context.moveTo(0, 446);
+    context.lineTo(75, 421);
+    context.lineTo(142, 450);
+    context.lineTo(207, 437);
+    context.lineTo(265, 481);
+    context.lineTo(320, 496);
+    context.lineTo(382, HEIGHT);
+    context.lineTo(0, HEIGHT);
+    context.closePath();
+    context.fill();
+    context.fillStyle = "#657b80";
+    context.beginPath();
+    context.moveTo(0, 446);
+    context.lineTo(75, 421);
+    context.lineTo(142, 450);
+    context.lineTo(207, 437);
+    context.lineTo(265, 481);
+    context.lineTo(205, 467);
+    context.lineTo(142, 476);
+    context.lineTo(78, 450);
+    context.closePath();
+    context.fill();
+    context.fillStyle = "#283b45";
+    context.beginPath();
+    context.moveTo(WIDTH, 442);
+    context.lineTo(880, 419);
+    context.lineTo(817, 452);
+    context.lineTo(748, 432);
+    context.lineTo(687, 471);
+    context.lineTo(626, 494);
+    context.lineTo(574, HEIGHT);
+    context.lineTo(WIDTH, HEIGHT);
+    context.closePath();
+    context.fill();
+    context.fillStyle = "#607579";
+    context.beginPath();
+    context.moveTo(WIDTH, 442);
+    context.lineTo(880, 419);
+    context.lineTo(817, 452);
+    context.lineTo(748, 432);
+    context.lineTo(687, 471);
+    context.lineTo(750, 456);
+    context.lineTo(817, 474);
+    context.lineTo(883, 449);
+    context.closePath();
+    context.fill();
+
+    context.strokeStyle = "rgba(197, 217, 213, 0.28)";
+    context.lineWidth = 2;
+    for (let i = 0; i < 7; i += 1) {
+      const x = (i * 149 + 27) % WIDTH;
+      const y = 475 + (i % 3) * 29;
+      const drift = Math.sin(time * 0.4 + i) * 7;
+      context.beginPath();
+      context.moveTo(x + drift, y);
+      context.lineTo(x + 18 + drift, y - 9);
+      context.lineTo(x + 33 + drift, y - 6);
+      context.stroke();
+    }
+    const canyonGlow = context.createRadialGradient(WIDTH / 2, 570, 12, WIDTH / 2, 570, 230);
+    canyonGlow.addColorStop(0, "rgba(230, 137, 83, 0.17)");
+    canyonGlow.addColorStop(1, "rgba(230, 137, 83, 0)");
+    context.fillStyle = canyonGlow;
+    context.fillRect(280, 430, 400, 170);
+  }
+
+  function drawSnowfall(time) {
+    for (let i = 0; i < 42; i += 1) {
+      const seed = i * 83.7;
+      const x = (seed * 1.73 + Math.sin(time * 0.18 + i) * 15) % WIDTH;
+      const y = (seed + time * (14 + i % 11)) % (HEIGHT + 24) - 12;
+      const radius = 0.7 + (i % 3) * 0.45;
+      context.fillStyle = `rgba(246, 251, 250, ${0.3 + (i % 5) * 0.08})`;
+      context.beginPath();
+      context.arc(x, y, radius, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+
+  function drawFrost(time) {
+    state.frost.forEach((item) => {
+      const bob = Math.sin(time * 2.2 + item.phase) * 5;
+      const x = item.x;
+      const y = item.y + bob;
+      context.save();
+      context.shadowColor = "#8de9ff";
+      context.shadowBlur = 18;
+      context.fillStyle = "#a9f1fb";
+      context.beginPath();
+      context.moveTo(x, y - 12);
+      context.lineTo(x + 9, y);
+      context.lineTo(x, y + 12);
+      context.lineTo(x - 9, y);
+      context.closePath();
+      context.fill();
+      context.restore();
+      context.strokeStyle = "rgba(236, 255, 255, 0.85)";
+      context.lineWidth = 1;
+      context.stroke();
+    });
+  }
+
+  function drawGondola() {
+    const { x, y } = state.gondola;
+    const cable = cableY(x);
+    context.strokeStyle = "#344957";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(x, cable);
+    context.lineTo(x, y - 25);
+    context.stroke();
+    context.fillStyle = "#1d283b";
+    context.beginPath();
+    context.roundRect(x - 39, y - 25, 78, 51, 10);
+    context.fill();
+    context.fillStyle = "#d1e2df";
+    context.beginPath();
+    context.roundRect(x - 33, y - 19, 66, 38, 7);
+    context.fill();
+    context.fillStyle = "#344f5b";
+    context.beginPath();
+    context.roundRect(x - 28, y - 15, 56, 31, 5);
+    context.fill();
+    drawOperator(x, y);
+    context.strokeStyle = "#203744";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(x - 31, y + 20);
+    context.lineTo(x + 31, y + 20);
+    context.stroke();
+    context.fillStyle = "#e5aa70";
+    context.beginPath();
+    context.arc(x - 24, y + 20, 2, 0, Math.PI * 2);
+    context.arc(x + 24, y + 20, 2, 0, Math.PI * 2);
+    context.fill();
+  }
+
+  function drawOperator(x, y) {
+    const { animation, animationTime, facing } = state.gondola;
+    const stride = animation === "walking" ? Math.sin(animationTime * 12) : 0;
+    const breathe = animation === "idle" ? Math.sin(animationTime * 2.5) * 1.2 : 0;
+    const bob = Math.abs(stride) * 0.7 + breathe;
+    const headY = y - 8 - bob;
+
+    context.save();
+    context.translate(x, 0);
+    context.scale(facing, 1);
+    context.fillStyle = "#273e4a";
+    context.beginPath();
+    context.roundRect(-8, y - 4 - bob, 16, 20, 5);
+    context.fill();
+    context.fillStyle = "#e4865e";
+    context.fillRect(-8, y + 1 - bob, 16, 4);
+
+    context.strokeStyle = "#d7e6df";
+    context.lineWidth = 3;
+    context.lineCap = "round";
+    context.beginPath();
+    context.moveTo(-5, y + 13 - bob);
+    context.lineTo(-6 + stride * 3, y + 18);
+    context.moveTo(5, y + 13 - bob);
+    context.lineTo(6 - stride * 3, y + 18);
+    context.stroke();
+
+    if (animation === "interacting") {
+      context.strokeStyle = "#e7b66f";
+      context.lineWidth = 3;
+      context.beginPath();
+      context.moveTo(7, y + 1 - bob);
+      context.lineTo(13, y - 8 - bob);
+      context.lineTo(19, y - 11 - bob);
+      context.stroke();
+      context.fillStyle = "#ffe4a0";
+      context.fillRect(17, y - 15 - bob, 5, 9);
+      context.fillStyle = "rgba(255, 213, 132, 0.72)";
+      context.beginPath();
+      context.arc(20, y - 12 - bob, 9, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = "#ffe4a0";
+      context.fillRect(18, y - 14 - bob, 4, 5);
+    } else {
+      context.strokeStyle = "#d7e6df";
+      context.lineWidth = 3;
+      context.beginPath();
+      context.moveTo(-7, y + 1 - bob);
+      context.lineTo(-11 - stride * 2, y + 8 - bob);
+      context.moveTo(7, y + 1 - bob);
+      context.lineTo(11 + stride * 2, y + 8 - bob);
+      context.stroke();
+    }
+
+    context.fillStyle = "#e5b68f";
+    context.beginPath();
+    context.arc(0, headY, 6, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#e8ad61";
+    context.beginPath();
+    context.arc(0, headY - 2, 7, Math.PI, Math.PI * 2);
+    context.lineTo(7, headY + 1);
+    context.lineTo(-7, headY + 1);
+    context.closePath();
+    context.fill();
+    context.fillStyle = "#a9f1fb";
+    context.fillRect(1, headY - 1, 4, 2);
+    context.restore();
+  }
+
+  function drawHud() {
+    context.fillStyle = "rgba(13, 18, 33, 0.68)";
+    context.beginPath();
+    context.roundRect(24, 22, 227, 70, 9);
+    context.fill();
+    context.fillStyle = "#d1d6e0";
+    context.textAlign = "left";
+    context.font = "10px 'DM Mono', monospace";
+    context.fillText("CABIN TEMPERATURE", 40, 44);
+
+    context.fillStyle = "rgba(236, 227, 214, 0.16)";
+    context.beginPath();
+    context.roundRect(40, 55, 142, 7, 4);
+    context.fill();
+    const heatColor = state.heat > 72 ? "#ff795e" : state.heat > 48 ? "#ffb36a" : "#8ce3ed";
+    context.fillStyle = heatColor;
+    context.beginPath();
+    context.roundRect(40, 55, 142 * state.heat / 100, 7, 4);
+    context.fill();
+    context.fillStyle = "#f3eee6";
+    context.font = "500 15px 'DM Mono', monospace";
+    context.fillText(`${Math.round(state.heat)}°`, 194, 64);
+
+    context.fillStyle = "rgba(13, 18, 33, 0.68)";
+    context.beginPath();
+    context.roundRect(WIDTH - 158, 22, 134, 54, 9);
+    context.fill();
+    context.fillStyle = "#d1d6e0";
+    context.font = "10px 'DM Mono', monospace";
+    context.fillText("FROST STORED", WIDTH - 142, 44);
+    context.fillStyle = "#a9f1fb";
+    context.font = "500 17px 'DM Mono', monospace";
+    context.fillText(String(state.score).padStart(2, "0"), WIDTH - 142, 65);
+  }
+
+  function drawOverlay(title, lines, accent) {
+    context.fillStyle = "rgba(10, 14, 27, 0.56)";
+    context.fillRect(0, 0, WIDTH, HEIGHT);
+    context.fillStyle = "rgba(17, 23, 41, 0.92)";
+    context.beginPath();
+    context.roundRect(250, 168, 460, 254, 15);
+    context.fill();
+    context.strokeStyle = "rgba(219, 194, 171, 0.21)";
+    context.lineWidth = 1;
+    context.stroke();
+    context.textAlign = "center";
+    context.fillStyle = accent;
+    context.font = "10px 'DM Mono', monospace";
+    context.fillText("ALPINE OBSERVATORY · FLIGHT 01", WIDTH / 2, 210);
+    context.fillStyle = "#f6f0e7";
+    context.font = "600 34px 'Space Grotesk', sans-serif";
+    context.fillText(title, WIDTH / 2, 256);
+    context.fillStyle = "#b9bfd0";
+    context.font = "14px 'Space Grotesk', sans-serif";
+    lines.forEach((line, index) => {
+      context.fillText(line, WIDTH / 2, 293 + index * 23);
+    });
+    context.fillStyle = accent;
+    context.font = "500 11px 'DM Mono', monospace";
+    context.fillText(
+      state.screen === "paused" ? "PRESS P TO RESUME" : "PRESS ENTER OR CLICK TO CONTINUE",
+      WIDTH / 2,
+      390
+    );
+    context.textAlign = "left";
+  }
+
+  function render(time) {
+    context.clearRect(0, 0, WIDTH, HEIGHT);
+    drawBackground(time);
+    drawFrost(time);
+    drawGondola();
+
+    if (state.screen !== "title") drawHud();
+    if (state.screen === "title") {
+      drawOverlay("Gondola Pyrometer", [
+        "Cross the caldera before the cabin overheats.",
+        "Use arrows or WASD to move. Collect frost to cool the cabin.",
+        "Press E to calibrate the pyrometer."
+      ], "#ffc078");
+    } else if (state.screen === "paused") {
+      drawOverlay("Flight paused", ["Your gondola is holding position."], "#a9f1fb");
+    } else if (state.screen === "gameover") {
+      drawOverlay("Cabin overheated", [`Frost collected: ${state.score}`, "The caldera claims another car."], "#ff9072");
+    }
+  }
+
+  function frame(timestamp) {
+    const delta = state.lastFrame ? Math.min((timestamp - state.lastFrame) / 1000, 0.05) : 0;
+    state.lastFrame = timestamp;
+    update(delta);
+    render(timestamp / 1000);
+    requestAnimationFrame(frame);
+  }
+
+  function setPointer(event) {
+    const bounds = canvas.getBoundingClientRect();
+    pointer.x = (event.clientX - bounds.left) * WIDTH / bounds.width;
+  }
+
+  window.addEventListener("keydown", (event) => {
+    const key = event.key.toLowerCase();
+    if (["arrowleft", "arrowright", "arrowup", "arrowdown", " ", "enter"].includes(key)) {
+      event.preventDefault();
+    }
+    keys.add(key);
+
+    if (key === "p" || key === "escape") {
+      if (state.screen === "playing") state.screen = "paused";
+      else if (state.screen === "paused") state.screen = "playing";
+    } else if (key === "e" && !event.repeat && state.screen === "playing" &&
+      state.gondola.interactionCooldown <= 0) {
+      state.gondola.interactionTimer = 0.85;
+      state.gondola.interactionCooldown = 1.6;
+      state.heat = Math.max(0, state.heat - 8);
+    } else if ((key === "enter" || key === " ") &&
+      (state.screen === "title" || state.screen === "gameover")) {
+      resetGame();
+    }
+  });
+
+  window.addEventListener("keyup", (event) => keys.delete(event.key.toLowerCase()));
+  window.addEventListener("blur", () => keys.clear());
+
+  canvas.addEventListener("pointermove", (event) => {
+    setPointer(event);
+    pointer.active = true;
+  });
+  canvas.addEventListener("pointerleave", () => { pointer.active = false; });
+  canvas.addEventListener("pointerdown", (event) => {
+    setPointer(event);
+    if (state.screen === "title" || state.screen === "gameover") resetGame();
+    else if (state.screen === "playing") pointer.active = true;
+  });
+
+  requestAnimationFrame(frame);
+})();
