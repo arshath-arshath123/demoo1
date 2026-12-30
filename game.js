@@ -7,6 +7,12 @@
   const HEIGHT = canvas.height;
   const keys = new Set();
   const pointer = { active: false, x: WIDTH / 2 };
+  const filamentTypes = [
+    { id: "red", label: "R", color: "#f06461" },
+    { id: "blue", label: "B", color: "#6bbdff" },
+    { id: "yellow", label: "Y", color: "#f7ca61" },
+    { id: "green", label: "G", color: "#78d39a" }
+  ];
 
   const state = {
     screen: "title",
@@ -26,6 +32,10 @@
       interactionCooldown: 0,
       facing: 1
     },
+    pyrometers: [
+      { x: 266, temperature: 36, offset: 0, filament: "green", feedback: "READY", feedbackTimer: 0 },
+      { x: 694, temperature: 44, offset: 8, filament: "green", feedback: "READY", feedbackTimer: 0 }
+    ],
     frost: []
   };
 
@@ -45,6 +55,12 @@
     state.gondola.animation = "idle";
     state.gondola.interactionTimer = 0;
     state.gondola.interactionCooldown = 0;
+    state.pyrometers.forEach((pyrometer) => {
+      pyrometer.temperature = state.heat + pyrometer.offset;
+      pyrometer.filament = "green";
+      pyrometer.feedback = "READY";
+      pyrometer.feedbackTimer = 0;
+    });
     state.frost = [];
     for (let i = 0; i < 4; i += 1) spawnFrost();
   }
@@ -55,6 +71,29 @@
       y: 286 + Math.random() * 52,
       phase: Math.random() * Math.PI * 2
     });
+  }
+
+  function recommendedFilament(temperature) {
+    if (temperature < 35) return "blue";
+    if (temperature < 55) return "green";
+    if (temperature < 75) return "yellow";
+    return "red";
+  }
+
+  function selectFilament(pyrometer, index) {
+    pyrometer.filament = filamentTypes[index].id;
+    pyrometer.feedback = `${filamentTypes[index].label} FILAMENT`;
+    pyrometer.feedbackTimer = 1.2;
+    state.gondola.interactionTimer = 0.42;
+  }
+
+  function calibratePyrometer(pyrometer) {
+    const matched = pyrometer.filament === recommendedFilament(pyrometer.temperature);
+    state.heat = Math.max(0, state.heat - (matched ? 14 : 4));
+    pyrometer.feedback = matched ? "CALIBRATED" : "RE-TUNE FILAMENT";
+    pyrometer.feedbackTimer = 1.25;
+    state.gondola.interactionTimer = 0.85;
+    state.gondola.interactionCooldown = 1.6;
   }
 
   function update(delta) {
@@ -95,6 +134,11 @@
       : movingHorizontally || verticalDirection !== 0
         ? "walking"
         : "idle";
+    state.pyrometers.forEach((pyrometer) => {
+      const target = Math.min(120, state.heat + pyrometer.offset);
+      pyrometer.temperature += (target - pyrometer.temperature) * Math.min(1, delta * 4);
+      pyrometer.feedbackTimer = Math.max(0, pyrometer.feedbackTimer - delta);
+    });
 
     state.frost = state.frost.filter((item) => {
       const dx = item.x - state.gondola.x;
@@ -149,6 +193,7 @@
     drawCable();
     drawStation(75, "HIGH CAMP", time, false);
     drawStation(WIDTH - 75, "KILN HOUSE", time, true);
+    drawPyrometers(time);
     drawCabin(276, time, 0.8, "#c8d9d8");
     drawCabin(703, time + 1.8, 0.76, "#e2b580");
     drawSnowfall(time);
@@ -252,6 +297,72 @@
     context.moveTo(48, 293);
     context.quadraticCurveTo(WIDTH / 2, 330, WIDTH - 48, 293);
     context.stroke();
+  }
+
+  function drawPyrometers(time) {
+    state.pyrometers.forEach((pyrometer, index) => {
+      const x = pyrometer.x;
+      const y = 393;
+      const expected = recommendedFilament(pyrometer.temperature);
+      const activeColor = filamentTypes.find((filament) => filament.id === pyrometer.filament).color;
+
+      context.fillStyle = "rgba(19, 34, 43, 0.96)";
+      context.beginPath();
+      context.roundRect(x - 64, y - 43, 128, 88, 8);
+      context.fill();
+      context.strokeStyle = "rgba(193, 218, 215, 0.82)";
+      context.lineWidth = 2;
+      context.stroke();
+      context.fillStyle = "#637c82";
+      context.fillRect(x - 58, y - 37, 116, 5);
+      context.fillStyle = "#a9f1fb";
+      context.fillRect(x - 49, y - 26, 5, 5);
+
+      context.fillStyle = "#c5d5d0";
+      context.textAlign = "left";
+      context.font = "8px 'DM Mono', monospace";
+      context.fillText(`SHEAVE 0${index + 1}`, x - 39, y - 20);
+      context.fillStyle = filamentTypes.find((filament) => filament.id === expected).color;
+      context.font = "500 15px 'DM Mono', monospace";
+      context.fillText(`${Math.round(pyrometer.temperature)}°C`, x - 48, y + 1);
+      context.fillStyle = "#7e9699";
+      context.font = "7px 'DM Mono', monospace";
+      context.fillText("PYROMETER", x + 3, y - 2);
+
+      context.fillStyle = "rgba(8, 17, 26, 0.88)";
+      context.beginPath();
+      context.roundRect(x - 52, y + 8, 104, 24, 5);
+      context.fill();
+      filamentTypes.forEach((filament, filamentIndex) => {
+        const buttonX = x - 36 + filamentIndex * 24;
+        const selected = filament.id === pyrometer.filament;
+        if (selected) {
+          context.fillStyle = `${filament.color}36`;
+          context.beginPath();
+          context.arc(buttonX, y + 20, 10 + Math.sin(time * 4) * 0.6, 0, Math.PI * 2);
+          context.fill();
+        }
+        context.fillStyle = filament.color;
+        context.beginPath();
+        context.arc(buttonX, y + 20, selected ? 6 : 4.5, 0, Math.PI * 2);
+        context.fill();
+        if (selected) {
+          context.strokeStyle = "#f4f5e9";
+          context.lineWidth = 1;
+          context.stroke();
+        }
+      });
+
+      context.fillStyle = pyrometer.feedbackTimer > 0 ? activeColor : "#91a7a7";
+      context.font = "7px 'DM Mono', monospace";
+      context.textAlign = "center";
+      context.fillText(
+        pyrometer.feedbackTimer > 0 ? pyrometer.feedback : "CLICK FILAMENT · E CAL",
+        x,
+        y + 41
+      );
+    });
+    context.textAlign = "left";
   }
 
   function drawStation(x, label, time, glowing) {
@@ -636,7 +747,7 @@
       drawOverlay("Gondola Pyrometer", [
         "Cross the caldera before the cabin overheats.",
         "Use arrows or WASD to move. Collect frost to cool the cabin.",
-        "Press E to calibrate the pyrometer."
+        "Click a filament or press 1–4, then E to calibrate."
       ], "#ffc078");
     } else if (state.screen === "paused") {
       drawOverlay("Flight paused", ["Your gondola is holding position."], "#a9f1fb");
@@ -658,6 +769,28 @@
     pointer.x = (event.clientX - bounds.left) * WIDTH / bounds.width;
   }
 
+  function canvasPoint(event) {
+    const bounds = canvas.getBoundingClientRect();
+    return {
+      x: (event.clientX - bounds.left) * WIDTH / bounds.width,
+      y: (event.clientY - bounds.top) * HEIGHT / bounds.height
+    };
+  }
+
+  function pyrometerAt(point) {
+    return state.pyrometers.find((pyrometer) =>
+      Math.abs(point.x - pyrometer.x) <= 64 &&
+      point.y >= 350 && point.y <= 438
+    );
+  }
+
+  function filamentButtonAt(pyrometer, point) {
+    if (Math.abs(point.y - 413) > 11) return -1;
+    const index = Math.round((point.x - (pyrometer.x - 36)) / 24);
+    if (index < 0 || index >= filamentTypes.length) return -1;
+    return Math.abs(point.x - (pyrometer.x - 36 + index * 24)) <= 10 ? index : -1;
+  }
+
   window.addEventListener("keydown", (event) => {
     const key = event.key.toLowerCase();
     if (["arrowleft", "arrowright", "arrowup", "arrowdown", " ", "enter"].includes(key)) {
@@ -670,9 +803,19 @@
       else if (state.screen === "paused") state.screen = "playing";
     } else if (key === "e" && !event.repeat && state.screen === "playing" &&
       state.gondola.interactionCooldown <= 0) {
-      state.gondola.interactionTimer = 0.85;
-      state.gondola.interactionCooldown = 1.6;
-      state.heat = Math.max(0, state.heat - 8);
+      const pyrometer = state.pyrometers.reduce((nearest, current) =>
+        Math.abs(current.x - state.gondola.x) < Math.abs(nearest.x - state.gondola.x)
+          ? current
+          : nearest
+      );
+      calibratePyrometer(pyrometer);
+    } else if (/^[1-4]$/.test(key) && state.screen === "playing") {
+      const pyrometer = state.pyrometers.reduce((nearest, current) =>
+        Math.abs(current.x - state.gondola.x) < Math.abs(nearest.x - state.gondola.x)
+          ? current
+          : nearest
+      );
+      selectFilament(pyrometer, Number(key) - 1);
     } else if ((key === "enter" || key === " ") &&
       (state.screen === "title" || state.screen === "gameover")) {
       resetGame();
@@ -683,14 +826,30 @@
   window.addEventListener("blur", () => keys.clear());
 
   canvas.addEventListener("pointermove", (event) => {
-    setPointer(event);
-    pointer.active = true;
+    const point = canvasPoint(event);
+    pointer.x = point.x;
+    pointer.active = !pyrometerAt(point);
   });
   canvas.addEventListener("pointerleave", () => { pointer.active = false; });
   canvas.addEventListener("pointerdown", (event) => {
+    const point = canvasPoint(event);
+    if (state.screen === "title" || state.screen === "gameover") {
+      resetGame();
+      return;
+    }
+    if (state.screen !== "playing") return;
+
+    const pyrometer = pyrometerAt(point);
+    if (pyrometer) {
+      pointer.active = false;
+      const filamentIndex = filamentButtonAt(pyrometer, point);
+      if (filamentIndex >= 0) selectFilament(pyrometer, filamentIndex);
+      else if (state.gondola.interactionCooldown <= 0) calibratePyrometer(pyrometer);
+      return;
+    }
+
     setPointer(event);
-    if (state.screen === "title" || state.screen === "gameover") resetGame();
-    else if (state.screen === "playing") pointer.active = true;
+    pointer.active = true;
   });
 
   requestAnimationFrame(frame);

@@ -9,7 +9,8 @@ Open `index.html` in a modern browser.
 ## Controls
 
 - Move with the arrow keys or **W**/**A**/**S**/**D**. You can also steer horizontally with the mouse or touch.
-- Press **E** to calibrate the pyrometer and cool the cabin.
+- Select a red, blue, yellow, or green filament with **1–4** or by clicking a sheave pyrometer.
+- Press **E** to calibrate the nearest pyrometer. Matching the filament to its temperature cools the cabin most effectively.
 - Press **Enter** or click to start or restart.
 - Press **P** or **Escape** to pause or resume.
 
