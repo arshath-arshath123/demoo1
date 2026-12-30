@@ -13,6 +13,7 @@
     { id: "yellow", label: "Y", color: "#f7ca61" },
     { id: "green", label: "G", color: "#78d39a" }
   ];
+  const safeTemperatures = { blue: 30, green: 45, yellow: 65, red: 82 };
 
   const state = {
     screen: "title",
@@ -33,8 +34,8 @@
       facing: 1
     },
     kilnZones: [
-      { x: 75, label: "HIGH CAMP", offset: 0, temperature: 36, targetFilament: "green", regulatedTimer: 0, feedback: "READY", feedbackTimer: 0 },
-      { x: WIDTH - 75, label: "KILN HOUSE", offset: 8, temperature: 44, targetFilament: "green", regulatedTimer: 0, feedback: "READY", feedbackTimer: 0 }
+      { x: 75, label: "HIGH CAMP", initialTemperature: 36, temperature: 36, targetTemperature: 45, heatingRate: 4.2, coolingRate: 7.5, targetFilament: "green", regulatedTimer: 0, feedback: "READY", feedbackTimer: 0 },
+      { x: WIDTH - 75, label: "KILN HOUSE", initialTemperature: 60, temperature: 60, targetTemperature: 65, heatingRate: 4.8, coolingRate: 9.2, targetFilament: "yellow", regulatedTimer: 0, feedback: "READY", feedbackTimer: 0 }
     ],
     pyrometers: [
       { x: 266, zoneIndex: 0, temperature: 36, filament: "green", feedback: "READY", feedbackTimer: 0 },
@@ -56,7 +57,7 @@
     state.screen = "playing";
     state.elapsed = 0;
     state.score = 0;
-    state.heat = 36;
+    state.heat = 0;
     state.spawnTimer = 0.3;
     state.gondola.x = WIDTH / 2;
     state.gondola.y = 337;
@@ -64,8 +65,9 @@
     state.gondola.interactionTimer = 0;
     state.gondola.interactionCooldown = 0;
     state.kilnZones.forEach((zone) => {
-      zone.temperature = state.heat + zone.offset;
+      zone.temperature = zone.initialTemperature;
       zone.targetFilament = recommendedFilament(zone.temperature);
+      zone.targetTemperature = safeTemperatures[zone.targetFilament];
       zone.regulatedTimer = 0;
       zone.feedback = "READY";
       zone.feedbackTimer = 0;
@@ -76,6 +78,7 @@
       pyrometer.feedback = "READY";
       pyrometer.feedbackTimer = 0;
     });
+    state.heat = Math.max(...state.kilnZones.map((zone) => zone.temperature));
     state.frost = [];
     for (let i = 0; i < 4; i += 1) spawnFrost();
   }
@@ -106,7 +109,7 @@
     const zone = state.kilnZones[pyrometer.zoneIndex];
     const matched = pyrometer.filament === zone.targetFilament;
     if (matched) {
-      state.heat = Math.max(0, state.heat - 12);
+      zone.targetTemperature = safeTemperatures[zone.targetFilament];
       zone.regulatedTimer = 5;
       zone.feedback = "ZONE REGULATED";
       zone.feedbackTimer = 5;
@@ -216,8 +219,6 @@
     if (state.screen !== "playing") return;
 
     state.elapsed += delta;
-    const regulatedZones = state.kilnZones.filter((zone) => zone.regulatedTimer > 0).length;
-    state.heat = Math.min(100, state.heat + delta * (5.2 - regulatedZones * 1.7));
     state.spawnTimer -= delta;
     if (state.spawnTimer <= 0 && state.frost.length < 5) {
       spawnFrost();
@@ -248,9 +249,17 @@
         ? "walking"
         : "idle";
     state.kilnZones.forEach((zone) => {
-      zone.temperature = Math.min(120, state.heat + zone.offset);
-      if (zone.regulatedTimer <= 0) zone.targetFilament = recommendedFilament(zone.temperature);
-      zone.regulatedTimer = Math.max(0, zone.regulatedTimer - delta);
+      if (zone.regulatedTimer > 0) {
+        const difference = zone.targetTemperature - zone.temperature;
+        const rate = difference > 0 ? zone.heatingRate : zone.coolingRate;
+        zone.temperature += Math.sign(difference) *
+          Math.min(Math.abs(difference), rate * delta);
+        zone.regulatedTimer = Math.max(0, zone.regulatedTimer - delta);
+      } else {
+        zone.temperature = Math.min(120, zone.temperature + zone.heatingRate * delta);
+        zone.targetFilament = recommendedFilament(zone.temperature);
+        zone.targetTemperature = safeTemperatures[zone.targetFilament];
+      }
       zone.feedbackTimer = Math.max(0, zone.feedbackTimer - delta);
     });
     state.pyrometers.forEach((pyrometer) => {
@@ -263,12 +272,19 @@
       const dy = item.y - state.gondola.y;
       if (Math.hypot(dx, dy) < 38) {
         state.score += 1;
-        state.heat = Math.max(0, state.heat - 17);
+        state.kilnZones.forEach((zone) => {
+          zone.temperature = Math.max(0, zone.temperature - 17);
+          if (zone.regulatedTimer <= 0) {
+            zone.targetFilament = recommendedFilament(zone.temperature);
+            zone.targetTemperature = safeTemperatures[zone.targetFilament];
+          }
+        });
         return false;
       }
       return true;
     });
 
+    state.heat = Math.max(...state.kilnZones.map((zone) => zone.temperature));
     if (state.heat >= 100) state.screen = "gameover";
   }
 
@@ -447,6 +463,8 @@
       context.fillStyle = filamentTypes.find((filament) => filament.id === expected).color;
       context.font = "7px 'DM Mono', monospace";
       context.fillText(`TARGET ${expected.toUpperCase()}`, x + 3, y - 2);
+      context.fillStyle = "#c5d5d0";
+      context.fillText(`SAFE ${Math.round(zone.targetTemperature)}°C`, x + 3, y + 7);
 
       context.fillStyle = "rgba(8, 17, 26, 0.88)";
       context.beginPath();
@@ -824,7 +842,7 @@
     context.fillStyle = "#d1d6e0";
     context.textAlign = "left";
     context.font = "10px 'DM Mono', monospace";
-    context.fillText("CABIN TEMPERATURE", 40, 44);
+    context.fillText("HOTTEST KILN ZONE", 40, 44);
 
     context.fillStyle = "rgba(236, 227, 214, 0.16)";
     context.beginPath();
