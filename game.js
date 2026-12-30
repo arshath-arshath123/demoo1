@@ -58,7 +58,7 @@
       title: "Protect the fragile cores",
       description: "Watch kiln and core readings. A flashing CORE WARNING means a zone is over its safe limit or a core is nearing its melt threshold. Collect glowing frost to cool both kilns and cores.",
       controls: [
-        { keys: "HUD", text: "Track the hottest zone and your successful activations." },
+        { keys: "HUD", text: "Track points, zone progress, core status, and activations." },
         { keys: "FROST", text: "Steer through glowing frost; a melted core ends the run." }
       ]
     }
@@ -81,6 +81,8 @@
     failedZone: "",
     elapsed: 0,
     score: 0,
+    frostCollected: 0,
+    safeScoreTimer: 0,
     heat: 36,
     activationCount: 0,
     conveyorEventTimer: 0,
@@ -158,6 +160,8 @@
     state.failedZone = "";
     state.elapsed = 0;
     state.score = 0;
+    state.frostCollected = 0;
+    state.safeScoreTimer = 0;
     state.heat = 0;
     state.activationCount = 0;
     state.conveyorEventTimer = 0;
@@ -210,6 +214,10 @@
     return "red";
   }
 
+  function isZoneSafe(zone) {
+    return zone.temperature <= zone.safeLimit && !zone.core.warning;
+  }
+
   function selectFilament(pyrometer, index) {
     pyrometer.filament = filamentTypes[index].id;
     pyrometer.feedback = `${filamentTypes[index].label} FILAMENT`;
@@ -227,6 +235,7 @@
       zone.feedbackTimer = 5;
       pyrometer.feedback = "MATCH · REGULATED";
       state.activationCount += 1;
+      state.score += 100;
       zone.regulatedOnce = true;
       if (state.activationCount % 3 === 0 && state.level.conveyorReversalEnabled) {
         state.conveyors.forEach((conveyor) => {
@@ -438,7 +447,7 @@
       const dx = item.x - state.gondola.x;
       const dy = item.y - state.gondola.y;
       if (Math.hypot(dx, dy) < 38) {
-        state.score += 1;
+        state.frostCollected += 1;
         state.kilnZones.forEach((zone) => {
           zone.temperature = Math.max(0, zone.temperature - 17);
           zone.core.temperature = Math.max(0, zone.core.temperature - 8);
@@ -451,6 +460,16 @@
       }
       return true;
     });
+
+    if (state.kilnZones.every(isZoneSafe)) {
+      state.safeScoreTimer += delta;
+      while (state.safeScoreTimer >= 1) {
+        state.score += 5;
+        state.safeScoreTimer -= 1;
+      }
+    } else {
+      state.safeScoreTimer = 0;
+    }
 
     state.heat = Math.max(...state.kilnZones.map((zone) => zone.temperature));
     const failedZone = state.kilnZones.find((zone) =>
@@ -635,7 +654,7 @@
 
       context.fillStyle = "#c5d5d0";
       context.textAlign = "left";
-      context.font = "8px 'DM Mono', monospace";
+      context.font = "9px 'DM Mono', monospace";
       context.fillText(zone.label, x - 39, y - 20);
       context.fillStyle = filamentTypes.find((filament) => filament.id === expected).color;
       context.font = "500 15px 'DM Mono', monospace";
@@ -1079,6 +1098,48 @@
     context.font = "500 15px 'DM Mono', monospace";
     context.fillText(`${Math.round(state.heat)}°`, 194, 64);
 
+    const centerHudX = 270;
+    context.fillStyle = "rgba(13, 18, 33, 0.72)";
+    context.beginPath();
+    context.roundRect(centerHudX, 22, 420, 70, 9);
+    context.fill();
+    context.fillStyle = "#d1d6e0";
+    context.textAlign = "left";
+    context.font = "10px 'DM Mono', monospace";
+    context.fillText(`SCORE ${String(state.score).padStart(6, "0")}`, centerHudX + 14, 44);
+    context.textAlign = "right";
+    context.fillStyle = "#f3eee6";
+    context.fillText(
+      `ZONES ${state.kilnZones.filter((zone) => zone.regulatedOnce).length}/2`,
+      centerHudX + 406,
+      44
+    );
+    context.textAlign = "left";
+    context.font = "9px 'DM Mono', monospace";
+    state.kilnZones.forEach((zone, index) => {
+      const zoneLeft = centerHudX + 14 + index * 202;
+      context.fillStyle = "#c5d5d0";
+      context.fillText(zone.label, zoneLeft, 62);
+      context.textAlign = "right";
+      context.fillStyle = isZoneSafe(zone) ? "#8ce3ed" : "#ff8175";
+      context.fillText(isZoneSafe(zone) ? "CORE SAFE" : "CORE WARNING", zoneLeft + 188, 62);
+      context.textAlign = "left";
+    });
+    const beltDirection = (conveyor, index) => {
+      const towardCenter = index === 0
+        ? conveyor.direction > 0
+        : conveyor.direction < 0;
+      return `${index === 0 ? "L" : "R"} ${towardCenter ? "IN" : "OUT"} ${conveyor.direction > 0 ? "→" : "←"}`;
+    };
+    context.fillStyle = "#a9f1fb";
+    context.textAlign = "center";
+    context.font = "9px 'DM Mono', monospace";
+    context.fillText(
+      `BELTS ${beltDirection(state.conveyors[0], 0)} · ${beltDirection(state.conveyors[1], 1)}`,
+      centerHudX + 210,
+      81
+    );
+
     const rightHudX = WIDTH - 208;
     context.fillStyle = "rgba(13, 18, 33, 0.68)";
     context.beginPath();
@@ -1101,7 +1162,8 @@
     context.fillText("FROST", rightHudX + 114, 44);
     context.fillStyle = "#a9f1fb";
     context.font = "500 17px 'DM Mono', monospace";
-    context.fillText(String(state.score).padStart(2, "0"), rightHudX + 114, 67);
+    context.fillText(String(state.frostCollected).padStart(2, "0"), rightHudX + 114, 67);
+    context.textAlign = "left";
   }
 
   function drawConveyorEvent(time) {
@@ -1247,7 +1309,7 @@
     } else if (state.screen === "gameover") {
       drawOverlay("Core melted", [
         `${state.failedZone} fragile core crossed its melting threshold.`,
-        `Frost collected: ${state.score}`
+        `Score: ${state.score} · Frost collected: ${state.frostCollected}`
       ], "#ff9072");
     }
   }

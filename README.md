@@ -13,7 +13,8 @@ Open `index.html` in a modern browser.
 - Move near a sheave and press **E** to calibrate its pyrometer, or click the pyrometer panel. Each zone has its own temperature, safe setpoint, heating rate, and cooling rate; a correct match drives its temperature toward that setpoint.
 - Select **How to play** below the canvas for a five-step interactive tutorial covering movement, calibration, color matching, temperature regulation, and core safety. Use Back/Next to navigate; opening it during a flight pauses the game.
 - Level 1 is a guided, calm starter stage with stable conveyors and crosswind disabled. Match each kiln's target filament and calibrate both zones; incorrect matches do not count, and the challenge banner tracks your progress. Each pyrometer shows its zone, target color, selected filament, and live kiln temperature.
-- The HUD counts successful activations. Levels configured for conveyor reversal flip both adjacent belts every third success; belt cargo and nearby gondola drift follow the new direction.
+- The HUD shows the level, points, each core's safety status, zone progress, activation count, frost collected, and both conveyor directions. Correct matches earn 100 points; keeping both kiln zones and cores safe earns 5 points per second.
+- Levels configured for conveyor reversal flip both adjacent belts every third success; belt cargo and nearby gondola drift follow the new direction.
 - Press **Enter** or click to start or restart.
 - Press **P** or **Escape** to pause or resume.
 
