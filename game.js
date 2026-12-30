@@ -79,8 +79,6 @@
     screen: "title",
     level: levelOne,
     failedZone: "",
-    tutorialStep: 0,
-    tutorialZonesCalibrated: [false, false],
     elapsed: 0,
     score: 0,
     heat: 36,
@@ -115,6 +113,7 @@
         coolingRate: 7.5,
         safeLimit: 88,
         targetFilament: "green",
+        regulatedOnce: false,
         regulatedTimer: 0,
         feedback: "READY",
         feedbackTimer: 0,
@@ -131,6 +130,7 @@
         coolingRate: 9.2,
         safeLimit: 92,
         targetFilament: "yellow",
+        regulatedOnce: false,
         regulatedTimer: 0,
         feedback: "READY",
         feedbackTimer: 0,
@@ -156,8 +156,6 @@
   function resetGame() {
     state.screen = "playing";
     state.failedZone = "";
-    state.tutorialStep = 0;
-    state.tutorialZonesCalibrated = [false, false];
     state.elapsed = 0;
     state.score = 0;
     state.heat = 0;
@@ -179,6 +177,7 @@
         ? zone.initialTargetFilament
         : recommendedFilament(zone.temperature);
       zone.targetTemperature = safeTemperatures[zone.targetFilament];
+      zone.regulatedOnce = false;
       zone.regulatedTimer = 0;
       zone.feedback = "READY";
       zone.feedbackTimer = 0;
@@ -228,8 +227,7 @@
       zone.feedbackTimer = 5;
       pyrometer.feedback = "MATCH · REGULATED";
       state.activationCount += 1;
-      state.tutorialZonesCalibrated[pyrometer.zoneIndex] = true;
-      state.tutorialStep = state.tutorialZonesCalibrated.filter(Boolean).length;
+      zone.regulatedOnce = true;
       if (state.activationCount % 3 === 0 && state.level.conveyorReversalEnabled) {
         state.conveyors.forEach((conveyor) => {
           conveyor.direction *= -1;
@@ -638,15 +636,17 @@
       context.fillStyle = "#c5d5d0";
       context.textAlign = "left";
       context.font = "8px 'DM Mono', monospace";
-      context.fillText(`SHEAVE 0${index + 1}`, x - 39, y - 20);
+      context.fillText(zone.label, x - 39, y - 20);
       context.fillStyle = filamentTypes.find((filament) => filament.id === expected).color;
       context.font = "500 15px 'DM Mono', monospace";
       context.fillText(`${Math.round(pyrometer.temperature)}°C`, x - 48, y + 1);
       context.fillStyle = filamentTypes.find((filament) => filament.id === expected).color;
       context.font = "7px 'DM Mono', monospace";
       context.fillText(`TARGET ${expected.toUpperCase()}`, x + 3, y - 2);
+      context.fillStyle = activeColor;
+      context.fillText(`SET ${pyrometer.filament.toUpperCase()}`, x + 3, y + 6);
       context.fillStyle = "#c5d5d0";
-      context.fillText(`SAFE ${Math.round(zone.targetTemperature)}°C`, x + 3, y + 7);
+      context.fillText(`SAFE ${Math.round(zone.targetTemperature)}°`, x - 48, y + 6);
 
       context.fillStyle = "rgba(8, 17, 26, 0.88)";
       context.beginPath();
@@ -1124,11 +1124,12 @@
 
   function drawLevelGuide() {
     if (state.screen !== "playing") return;
-    const messages = [
-      "GUIDE · Match a kiln target, then calibrate its nearby pyrometer.",
-      "GOOD MATCH · Now calibrate the other kiln with its target filament.",
-      "LEVEL 1 GUIDE COMPLETE · Keep both cores safe; belts stay stable."
-    ];
+    const remainingZone = state.kilnZones.find((zone) => !zone.regulatedOnce);
+    const message = !remainingZone
+      ? "CHALLENGE COMPLETE · Both kilns regulated. Keep both cores safe."
+      : state.kilnZones.some((zone) => zone.regulatedOnce)
+        ? `ZONE REGULATED · Match ${remainingZone.label} to complete Level 1.`
+        : "CHALLENGE · Match both target filaments to regulate both kilns.";
     context.fillStyle = "rgba(25, 43, 48, 0.88)";
     context.beginPath();
     context.roundRect(258, 148, 444, 28, 7);
@@ -1139,7 +1140,7 @@
     context.fillStyle = "#d4e9dc";
     context.textAlign = "center";
     context.font = "9px 'DM Mono', monospace";
-    context.fillText(messages[Math.min(state.tutorialStep, messages.length - 1)], WIDTH / 2, 166);
+    context.fillText(message, WIDTH / 2, 166);
     context.textAlign = "left";
   }
 
