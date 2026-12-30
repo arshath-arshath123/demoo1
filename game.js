@@ -19,7 +19,8 @@
     title: "FIRST ASCENT",
     crosswindEnabled: false,
     conveyorReversalEnabled: false,
-    fixedTargetColors: true
+    fixedTargetColors: true,
+    survivalDuration: 60
   };
   const tutorialSteps = [
     {
@@ -56,9 +57,9 @@
     },
     {
       title: "Protect the fragile cores",
-      description: "Watch kiln and core readings. A flashing CORE WARNING means a zone is over its safe limit or a core is nearing its melt threshold. Collect glowing frost to cool both kilns and cores.",
+      description: "Regulate both zones and protect every core until the 60-second survival timer ends. A flashing CORE WARNING means a kiln is over its safe limit or a core is nearing its melt threshold. Collect glowing frost to cool both kilns and cores.",
       controls: [
-        { keys: "HUD", text: "Track points, zone progress, core status, and activations." },
+        { keys: "HUD", text: "Track time, points, zone progress, and core status." },
         { keys: "FROST", text: "Steer through glowing frost; a melted core ends the run." }
       ]
     }
@@ -72,6 +73,12 @@
   const tutorialBack = document.getElementById("tutorial-back");
   const tutorialNext = document.getElementById("tutorial-next");
   const tutorialFinish = document.getElementById("tutorial-finish");
+  const resultDialog = document.getElementById("result-dialog");
+  const resultTitle = document.getElementById("result-title");
+  const resultDescription = document.getElementById("result-description");
+  const resultRetry = document.getElementById("result-retry");
+  const resultLevelTwo = document.getElementById("result-level-two");
+  const resultBack = document.getElementById("result-back");
   let tutorialStep = 0;
   let tutorialReturnScreen = "title";
 
@@ -79,6 +86,7 @@
     screen: "title",
     level: levelOne,
     failedZone: "",
+    failureReason: "",
     elapsed: 0,
     score: 0,
     frostCollected: 0,
@@ -158,6 +166,7 @@
   function resetGame() {
     state.screen = "playing";
     state.failedZone = "";
+    state.failureReason = "";
     state.elapsed = 0;
     state.score = 0;
     state.frostCollected = 0;
@@ -216,6 +225,21 @@
 
   function isZoneSafe(zone) {
     return zone.temperature <= zone.safeLimit && !zone.core.warning;
+  }
+
+  function showRunResult() {
+    const won = state.screen === "won";
+    resultTitle.textContent = won
+      ? "Level 1 complete"
+      : state.failedZone
+        ? "Core melted"
+        : "Objective incomplete";
+    resultDescription.textContent = won
+      ? `Both kiln zones regulated and every core safe. Final score: ${state.score}.`
+      : `${state.failureReason} Score: ${state.score}.`;
+    resultLevelTwo.hidden = !won;
+    resultBack.hidden = true;
+    if (!resultDialog.open) resultDialog.showModal();
   }
 
   function selectFilament(pyrometer, index) {
@@ -478,6 +502,19 @@
     if (failedZone) {
       state.failedZone = failedZone.label;
       state.screen = "gameover";
+      state.failureReason = `${failedZone.label} fragile core reached its melting threshold.`;
+      showRunResult();
+    } else if (state.elapsed >= state.level.survivalDuration) {
+      const allZonesRegulated = state.kilnZones.every((zone) => zone.regulatedOnce);
+      if (allZonesRegulated && state.kilnZones.every(isZoneSafe)) {
+        state.screen = "won";
+      } else {
+        state.screen = "gameover";
+        state.failureReason = allZonesRegulated
+          ? "The survival objective ended before every kiln and core was safe."
+          : "The survival objective expired before both kiln zones were regulated.";
+      }
+      showRunResult();
     }
   }
 
@@ -1135,7 +1172,7 @@
     context.textAlign = "center";
     context.font = "9px 'DM Mono', monospace";
     context.fillText(
-      `BELTS ${beltDirection(state.conveyors[0], 0)} · ${beltDirection(state.conveyors[1], 1)}`,
+      `SURVIVE ${Math.ceil(Math.max(0, state.level.survivalDuration - state.elapsed))}s · BELTS ${beltDirection(state.conveyors[0], 0)} · ${beltDirection(state.conveyors[1], 1)}`,
       centerHudX + 210,
       81
     );
@@ -1299,7 +1336,7 @@
     drawLevelGuide();
     if (state.screen === "title") {
       drawOverlay("Gondola Pyrometer", [
-        "Regulate both kilns to protect their fragile cores.",
+        "Regulate both kilns; protect every core for 60 seconds.",
         "Use arrows or WASD to move. Collect frost to cool the cabin.",
         "Match the kiln target with its filament.",
         "Get near a sheave; select 1–4, then press E."
@@ -1307,10 +1344,15 @@
     } else if (state.screen === "paused") {
       drawOverlay("Flight paused", ["Your gondola is holding position."], "#a9f1fb");
     } else if (state.screen === "gameover") {
-      drawOverlay("Core melted", [
-        `${state.failedZone} fragile core crossed its melting threshold.`,
+      drawOverlay(state.failedZone ? "Core melted" : "Objective incomplete", [
+        state.failureReason,
         `Score: ${state.score} · Frost collected: ${state.frostCollected}`
       ], "#ff9072");
+    } else if (state.screen === "won") {
+      drawOverlay("Level 1 complete", [
+        "Both kiln zones regulated; every fragile core is safe.",
+        `Final score: ${state.score}`
+      ], "#8ce3ed");
     }
   }
 
@@ -1342,6 +1384,18 @@
       state.screen = "playing";
     }
   });
+  resultDialog.addEventListener("cancel", (event) => event.preventDefault());
+  resultRetry.addEventListener("click", () => {
+    resultDialog.close();
+    resetGame();
+  });
+  resultLevelTwo.addEventListener("click", () => {
+    resultTitle.textContent = "Level 2 coming soon";
+    resultDescription.textContent = "The next tramway route is not available yet. Retry Level 1 to play again.";
+    resultLevelTwo.hidden = true;
+    resultBack.hidden = false;
+  });
+  resultBack.addEventListener("click", showRunResult);
 
   function setPointer(event) {
     const bounds = canvas.getBoundingClientRect();
@@ -1371,7 +1425,7 @@
   }
 
   window.addEventListener("keydown", (event) => {
-    if (tutorialDialog.open) return;
+    if (tutorialDialog.open || resultDialog.open) return;
     const key = event.key.toLowerCase();
     if (["arrowleft", "arrowright", "arrowup", "arrowdown", " ", "enter"].includes(key)) {
       event.preventDefault();

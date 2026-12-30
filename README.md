@@ -15,6 +15,7 @@ Open `index.html` in a modern browser.
 - Level 1 is a guided, calm starter stage with stable conveyors and crosswind disabled. Match each kiln's target filament and calibrate both zones; incorrect matches do not count, and the challenge banner tracks your progress. Each pyrometer shows its zone, target color, selected filament, and live kiln temperature.
 - The HUD shows the level, points, each core's safety status, zone progress, activation count, frost collected, and both conveyor directions. Correct matches earn 100 points; keeping both kiln zones and cores safe earns 5 points per second.
 - Levels configured for conveyor reversal flip both adjacent belts every third success; belt cargo and nearby gondola drift follow the new direction.
+- Level 1 has a 60-second survival objective. Regulate both kiln zones and finish with every zone and core safe to win; a melted core or an incomplete/unsafe objective at the deadline ends the run. The result screen offers a Level 1 retry and a Level 2 coming-soon preview.
 - Press **Enter** or click to start or restart.
 - Press **P** or **Escape** to pause or resume.
 

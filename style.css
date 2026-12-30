@@ -289,6 +289,53 @@ kbd {
   background: #c8f7fb;
 }
 
+.result-dialog {
+  width: min(460px, calc(100vw - 32px));
+  max-width: none;
+  margin: auto;
+  padding: 28px;
+  border: 1px solid rgba(169, 241, 251, 0.3);
+  border-radius: 14px;
+  color: #f5f2e9;
+  background:
+    radial-gradient(ellipse at 100% 0, rgba(91, 131, 167, 0.18), transparent 48%),
+    #141c30;
+  box-shadow: 0 24px 90px rgba(0, 0, 0, 0.54);
+}
+
+.result-dialog::backdrop {
+  background: rgba(5, 9, 20, 0.76);
+  backdrop-filter: blur(4px);
+}
+
+.result-eyebrow {
+  margin: 0 0 18px;
+  color: #a9f1fb;
+  font: 9px "DM Mono", "Courier New", monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.result-dialog h2 {
+  margin: 0 0 9px;
+  font-size: clamp(24px, 5vw, 32px);
+  letter-spacing: -0.045em;
+}
+
+.result-description {
+  margin: 0 0 24px;
+  color: #c4ccda;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
 @media (max-width: 640px) {
   body {
     padding: 22px 14px;
@@ -309,6 +356,10 @@ kbd {
   }
 
   .tutorial-dialog {
+    padding: 24px 20px;
+  }
+
+  .result-dialog {
     padding: 24px 20px;
   }
 
