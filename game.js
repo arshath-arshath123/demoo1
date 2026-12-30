@@ -32,9 +32,13 @@
       interactionCooldown: 0,
       facing: 1
     },
+    kilnZones: [
+      { x: 75, label: "HIGH CAMP", offset: 0, temperature: 36, targetFilament: "green", regulatedTimer: 0, feedback: "READY", feedbackTimer: 0 },
+      { x: WIDTH - 75, label: "KILN HOUSE", offset: 8, temperature: 44, targetFilament: "green", regulatedTimer: 0, feedback: "READY", feedbackTimer: 0 }
+    ],
     pyrometers: [
-      { x: 266, temperature: 36, offset: 0, filament: "green", feedback: "READY", feedbackTimer: 0 },
-      { x: 694, temperature: 44, offset: 8, filament: "green", feedback: "READY", feedbackTimer: 0 }
+      { x: 266, zoneIndex: 0, temperature: 36, filament: "green", feedback: "READY", feedbackTimer: 0 },
+      { x: 694, zoneIndex: 1, temperature: 44, filament: "green", feedback: "READY", feedbackTimer: 0 }
     ],
     frost: []
   };
@@ -59,8 +63,15 @@
     state.gondola.animation = "idle";
     state.gondola.interactionTimer = 0;
     state.gondola.interactionCooldown = 0;
+    state.kilnZones.forEach((zone) => {
+      zone.temperature = state.heat + zone.offset;
+      zone.targetFilament = recommendedFilament(zone.temperature);
+      zone.regulatedTimer = 0;
+      zone.feedback = "READY";
+      zone.feedbackTimer = 0;
+    });
     state.pyrometers.forEach((pyrometer) => {
-      pyrometer.temperature = state.heat + pyrometer.offset;
+      pyrometer.temperature = state.kilnZones[pyrometer.zoneIndex].temperature;
       pyrometer.filament = "green";
       pyrometer.feedback = "READY";
       pyrometer.feedbackTimer = 0;
@@ -92,10 +103,20 @@
   }
 
   function calibratePyrometer(pyrometer) {
-    const matched = pyrometer.filament === recommendedFilament(pyrometer.temperature);
-    state.heat = Math.max(0, state.heat - (matched ? 14 : 4));
-    pyrometer.feedback = matched ? "CALIBRATED" : "RE-TUNE FILAMENT";
-    pyrometer.feedbackTimer = 1.25;
+    const zone = state.kilnZones[pyrometer.zoneIndex];
+    const matched = pyrometer.filament === zone.targetFilament;
+    if (matched) {
+      state.heat = Math.max(0, state.heat - 12);
+      zone.regulatedTimer = 5;
+      zone.feedback = "ZONE REGULATED";
+      zone.feedbackTimer = 5;
+      pyrometer.feedback = "MATCH · REGULATED";
+    } else {
+      zone.feedback = `NEED ${zone.targetFilament.toUpperCase()}`;
+      zone.feedbackTimer = 1.5;
+      pyrometer.feedback = `SELECT ${zone.targetFilament.toUpperCase()}`;
+    }
+    pyrometer.feedbackTimer = matched ? 5 : 1.5;
     state.gondola.interactionTimer = 0.85;
     state.gondola.interactionCooldown = 1.6;
   }
@@ -195,7 +216,8 @@
     if (state.screen !== "playing") return;
 
     state.elapsed += delta;
-    state.heat = Math.min(100, state.heat + delta * 5.2);
+    const regulatedZones = state.kilnZones.filter((zone) => zone.regulatedTimer > 0).length;
+    state.heat = Math.min(100, state.heat + delta * (5.2 - regulatedZones * 1.7));
     state.spawnTimer -= delta;
     if (state.spawnTimer <= 0 && state.frost.length < 5) {
       spawnFrost();
@@ -225,9 +247,14 @@
       : movingHorizontally || verticalDirection !== 0
         ? "walking"
         : "idle";
+    state.kilnZones.forEach((zone) => {
+      zone.temperature = Math.min(120, state.heat + zone.offset);
+      if (zone.regulatedTimer <= 0) zone.targetFilament = recommendedFilament(zone.temperature);
+      zone.regulatedTimer = Math.max(0, zone.regulatedTimer - delta);
+      zone.feedbackTimer = Math.max(0, zone.feedbackTimer - delta);
+    });
     state.pyrometers.forEach((pyrometer) => {
-      const target = Math.min(120, state.heat + pyrometer.offset);
-      pyrometer.temperature += (target - pyrometer.temperature) * Math.min(1, delta * 4);
+      pyrometer.temperature = state.kilnZones[pyrometer.zoneIndex].temperature;
       pyrometer.feedbackTimer = Math.max(0, pyrometer.feedbackTimer - delta);
     });
 
@@ -282,8 +309,8 @@
     drawCloud((WIDTH - time * 5 + 300) % (WIDTH + 280) - 140, 361, 1.7, 0.15);
     drawCliffs(time);
     drawCable();
-    drawStation(75, "HIGH CAMP", time, false);
-    drawStation(WIDTH - 75, "KILN HOUSE", time, true);
+    drawStation(75, state.kilnZones[0], time, false);
+    drawStation(WIDTH - 75, state.kilnZones[1], time, true);
     drawPyrometers(time);
     drawCabin(276, time, 0.8, "#c8d9d8");
     drawCabin(703, time + 1.8, 0.76, "#e2b580");
@@ -394,7 +421,8 @@
     state.pyrometers.forEach((pyrometer, index) => {
       const x = pyrometer.x;
       const y = 446;
-      const expected = recommendedFilament(pyrometer.temperature);
+      const zone = state.kilnZones[pyrometer.zoneIndex];
+      const expected = zone.targetFilament;
       const activeColor = filamentTypes.find((filament) => filament.id === pyrometer.filament).color;
 
       context.fillStyle = "rgba(19, 34, 43, 0.96)";
@@ -416,9 +444,9 @@
       context.fillStyle = filamentTypes.find((filament) => filament.id === expected).color;
       context.font = "500 15px 'DM Mono', monospace";
       context.fillText(`${Math.round(pyrometer.temperature)}°C`, x - 48, y + 1);
-      context.fillStyle = "#7e9699";
+      context.fillStyle = filamentTypes.find((filament) => filament.id === expected).color;
       context.font = "7px 'DM Mono', monospace";
-      context.fillText("PYROMETER", x + 3, y - 2);
+      context.fillText(`TARGET ${expected.toUpperCase()}`, x + 3, y - 2);
 
       context.fillStyle = "rgba(8, 17, 26, 0.88)";
       context.beginPath();
@@ -456,7 +484,7 @@
     context.textAlign = "left";
   }
 
-  function drawStation(x, label, time, glowing) {
+  function drawStation(x, zone, time, glowing) {
     const y = 278;
     const heat = glowing ? 1 + Math.sin(time * 2) * 0.12 : 0.58;
     context.fillStyle = "#526674";
@@ -477,6 +505,19 @@
     context.lineTo(x - 7, y - 20);
     context.closePath();
     context.fill();
+    const target = filamentTypes.find((filament) => filament.id === zone.targetFilament);
+    context.fillStyle = "#1c3039";
+    context.beginPath();
+    context.roundRect(x - 39, y - 37, 78, 17, 4);
+    context.fill();
+    context.fillStyle = target.color;
+    context.beginPath();
+    context.arc(x - 29, y - 28.5, 4, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#ecf1e9";
+    context.textAlign = "left";
+    context.font = "7px 'DM Mono', monospace";
+    context.fillText(`TARGET ${target.id.toUpperCase()}`, x - 22, y - 26);
 
     context.fillStyle = "#253a47";
     context.fillRect(x - 30, y - 9, 60, 42);
@@ -524,7 +565,12 @@
     context.fillStyle = "#d7e2df";
     context.font = "9px 'DM Mono', monospace";
     context.textAlign = "center";
-    context.fillText(label, x, y + 65);
+    context.fillText(zone.label, x, y + 65);
+    if (zone.feedbackTimer > 0) {
+      context.fillStyle = zone.regulatedTimer > 0 ? "#78d39a" : "#f7ca61";
+      context.font = "7px 'DM Mono', monospace";
+      context.fillText(zone.feedback, x, y + 76);
+    }
   }
 
   function drawCabin(x, time, scale, color) {
@@ -848,7 +894,8 @@
       drawOverlay("Gondola Pyrometer", [
         "Cross the caldera before the cabin overheats.",
         "Use arrows or WASD to move. Collect frost to cool the cabin.",
-        "Get near a sheave. Click a filament or press 1–4, then E."
+        "Match the kiln target with its filament.",
+        "Get near a sheave; select 1–4, then press E."
       ], "#ffc078");
     } else if (state.screen === "paused") {
       drawOverlay("Flight paused", ["Your gondola is holding position."], "#a9f1fb");
