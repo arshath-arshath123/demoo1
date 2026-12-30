@@ -6,7 +6,7 @@
   const WIDTH = canvas.width;
   const HEIGHT = canvas.height;
   const keys = new Set();
-  const pointer = { active: false, x: WIDTH / 2 };
+  const pointer = { active: false, x: WIDTH / 2, y: 337 };
   const filamentTypes = [
     { id: "red", label: "R", color: "#f06461" },
     { id: "blue", label: "B", color: "#6bbdff" },
@@ -39,7 +39,8 @@
       description: "Guide the operator around the work area and approach either kiln station. The gondola stays inside the screen and solid objects block your path.",
       controls: [
         { keys: "ARROWS / WASD", text: "Move in four directions." },
-        { keys: "MOUSE / TOUCH", text: "Point inside the canvas to steer horizontally." }
+        { keys: "MOUSE / TOUCH", text: "Click or point to steer smoothly across the tramway." },
+        { keys: "TAB / [ ]", text: "Cycle between pyrometer nodes and move toward each station." }
       ]
     },
     {
@@ -104,6 +105,7 @@
     safeScoreTimer: 0,
     heat: 36,
     activationCount: 0,
+    selectedPyrometerIndex: 0,
     reversalCycle: 0,
     reversalGroups: [],
     lastReversedActivation: 0,
@@ -125,6 +127,8 @@
     gondola: {
       x: WIDTH / 2,
       y: 337,
+      velocityX: 0,
+      velocityY: 0,
       speed: 390,
       verticalSpeed: 220,
       animation: "idle",
@@ -211,6 +215,7 @@
     state.safeScoreTimer = 0;
     state.heat = 0;
     state.activationCount = 0;
+    state.selectedPyrometerIndex = 0;
     state.reversalCycle = 0;
     state.reversalGroups = [];
     state.lastReversedActivation = 0;
@@ -273,6 +278,8 @@
     state.spawnTimer = 0.3;
     state.gondola.x = WIDTH / 2;
     state.gondola.y = 337;
+    state.gondola.velocityX = 0;
+    state.gondola.velocityY = 0;
     state.gondola.animation = "idle";
     state.gondola.interactionTimer = 0;
     state.gondola.interactionCooldown = 0;
@@ -596,23 +603,37 @@
       Number(keys.has("arrowup") || keys.has("w"));
     let movingHorizontally = direction !== 0;
     const playerSpeedScale = state.level.playerSpeedScale || 1;
-    let deltaX = direction * state.gondola.speed * playerSpeedScale * delta;
-    if (pointer.active) {
+    let desiredVelocityX = direction * state.gondola.speed * playerSpeedScale;
+    let desiredVelocityY = verticalDirection * state.gondola.verticalSpeed;
+    if (pointer.active && direction === 0) {
       const difference = pointer.x - state.gondola.x;
       movingHorizontally = Math.abs(difference) > 1;
       if (movingHorizontally) state.gondola.facing = Math.sign(difference);
-      deltaX = Math.sign(difference) *
-        Math.min(Math.abs(difference), state.gondola.speed * playerSpeedScale * delta);
+      desiredVelocityX = Math.sign(difference) *
+        Math.min(state.gondola.speed * playerSpeedScale, Math.abs(difference) * 5.5);
+      if (verticalDirection === 0) {
+        const verticalDifference = pointer.y - state.gondola.y;
+        desiredVelocityY = Math.sign(verticalDifference) *
+          Math.min(state.gondola.verticalSpeed, Math.abs(verticalDifference) * 5);
+      }
     }
     const conveyorDrift = getConveyorDrift(state.gondola.x, state.gondola.y, delta);
-    deltaX += conveyorDrift;
+    desiredVelocityX += conveyorDrift / delta;
     if (Math.abs(conveyorDrift) > 0) {
       movingHorizontally = true;
-      state.gondola.facing = Math.sign(deltaX || conveyorDrift);
+      state.gondola.facing = Math.sign(desiredVelocityX || conveyorDrift);
     }
     if (direction !== 0) state.gondola.facing = direction;
-    if (state.crosswind !== 0) deltaX += state.crosswind * delta;
-    moveGondola(deltaX, verticalDirection * state.gondola.verticalSpeed * delta, time);
+    if (state.crosswind !== 0) desiredVelocityX += state.crosswind;
+    const smoothing = 1 - Math.exp(-12 * delta);
+    state.gondola.velocityX += (desiredVelocityX - state.gondola.velocityX) * smoothing;
+    state.gondola.velocityY += (desiredVelocityY - state.gondola.velocityY) *
+      (1 - Math.exp(-14 * delta));
+    moveGondola(
+      state.gondola.velocityX * delta,
+      state.gondola.velocityY * delta,
+      time
+    );
     state.gondola.animationTime += delta;
     state.gondola.interactionTimer = Math.max(0, state.gondola.interactionTimer - delta);
     state.gondola.interactionCooldown = Math.max(0, state.gondola.interactionCooldown - delta);
@@ -1661,6 +1682,7 @@
   function setPointer(event) {
     const bounds = canvas.getBoundingClientRect();
     pointer.x = (event.clientX - bounds.left) * WIDTH / bounds.width;
+    pointer.y = (event.clientY - bounds.top) * HEIGHT / bounds.height;
   }
 
   function canvasPoint(event) {
@@ -1687,20 +1709,43 @@
     return Math.abs(point.x - (swayX - 36 + index * 24)) <= 10 ? index : -1;
   }
 
+  function cyclePyrometer(direction) {
+    if (state.pyrometers.length === 0) return;
+    state.selectedPyrometerIndex = (state.selectedPyrometerIndex + direction +
+      state.pyrometers.length) % state.pyrometers.length;
+    const pyrometer = state.pyrometers[state.selectedPyrometerIndex];
+    const stationX = getPyrometerSwayX(
+      pyrometer,
+      state.selectedPyrometerIndex
+    );
+    pointer.x = stationX;
+    pointer.y = 446;
+    pointer.active = true;
+    pyrometer.feedback = "NODE SELECTED";
+    pyrometer.feedbackTimer = 1.2;
+    state.gondola.interactionTimer = 0.42;
+  }
+
   window.addEventListener("keydown", (event) => {
     if (tutorialDialog.open || resultDialog.open) return;
     const key = event.key.toLowerCase();
     if (["arrowleft", "arrowright", "arrowup", "arrowdown", " ", "enter"].includes(key)) {
       event.preventDefault();
     }
+    if (["tab", "[", "]"].includes(key)) event.preventDefault();
     keys.add(key);
 
-    if (key === "p" || key === "escape") {
+    if (key === "tab" || key === "[" || key === "]") {
+      if (state.screen === "playing" && !event.repeat) {
+        cyclePyrometer(key === "[" ? -1 : 1);
+      }
+    } else if (key === "p" || key === "escape") {
       if (state.screen === "playing") state.screen = "paused";
       else if (state.screen === "paused") state.screen = "playing";
     } else if (key === "e" && !event.repeat && state.screen === "playing" &&
       state.gondola.interactionCooldown <= 0) {
-      const pyrometer = nearestPyrometer();
+      const pyrometer = state.pyrometers[state.selectedPyrometerIndex] ||
+        nearestPyrometer();
       const pyrometerIndex = state.pyrometers.indexOf(pyrometer);
       if (Math.abs(getPyrometerSwayX(pyrometer, pyrometerIndex) - state.gondola.x) <= 140 &&
         Math.abs(446 - state.gondola.y) <= 130) {
@@ -1710,12 +1755,8 @@
         pyrometer.feedbackTimer = 1;
       }
     } else if (/^[1-4]$/.test(key) && state.screen === "playing") {
-      const pyrometer = state.pyrometers.reduce((nearest, current) =>
-        Math.abs(getPyrometerSwayX(current, state.pyrometers.indexOf(current)) - state.gondola.x) <
-        Math.abs(getPyrometerSwayX(nearest, state.pyrometers.indexOf(nearest)) - state.gondola.x)
-          ? current
-          : nearest
-      );
+      const pyrometer = state.pyrometers[state.selectedPyrometerIndex] ||
+        state.pyrometers[0];
       selectFilament(pyrometer, Number(key) - 1);
     } else if ((key === "enter" || key === " ") &&
       (state.screen === "title" || state.screen === "gameover")) {
@@ -1729,6 +1770,7 @@
   canvas.addEventListener("pointermove", (event) => {
     const point = canvasPoint(event);
     pointer.x = point.x;
+    pointer.y = point.y;
     pointer.active = !pyrometerAt(point);
   });
   canvas.addEventListener("pointerleave", () => { pointer.active = false; });
@@ -1745,7 +1787,36 @@
       pointer.active = false;
       const filamentIndex = filamentButtonAt(pyrometer, point);
       if (filamentIndex >= 0) selectFilament(pyrometer, filamentIndex);
-      else if (state.gondola.interactionCooldown <= 0) calibratePyrometer(pyrometer);
+      else {
+        const pyrometerIndex = state.pyrometers.indexOf(pyrometer);
+        const stationX = getPyrometerSwayX(pyrometer, pyrometerIndex);
+        const distance = Math.abs(stationX - state.gondola.x);
+        if (distance <= 140 && Math.abs(446 - state.gondola.y) <= 130 &&
+          state.gondola.interactionCooldown <= 0) {
+          calibratePyrometer(pyrometer);
+        } else {
+          state.selectedPyrometerIndex = pyrometerIndex;
+          pointer.x = stationX;
+          pointer.y = 446;
+          pointer.active = true;
+          pyrometer.feedback = "MOVING TO NODE";
+          pyrometer.feedbackTimer = 1;
+        }
+      }
+      return;
+    }
+
+    const clickedZone = state.kilnZones.find((zone) =>
+      point.x >= zone.x - 51 && point.x <= zone.x + 51 &&
+      point.y >= 235 && point.y <= 313
+    );
+    if (clickedZone) {
+      pointer.x = clickedZone.x;
+      pointer.y = 337;
+      pointer.active = true;
+      clickedZone.feedback = "KILN TARGET";
+      clickedZone.feedbackTimer = 1.2;
+      state.gondola.interactionTimer = 0.42;
       return;
     }
 

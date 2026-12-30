@@ -9,6 +9,7 @@ Open `index.html` in a modern browser.
 ## Controls
 
 - Move with the arrow keys or **W**/**A**/**S**/**D**. Point or touch inside the canvas to steer horizontally.
+- Movement is inertia-smoothed for keyboard and mouse/pointer input. Use **Tab**, **[**, or **]** to cycle and approach pyrometer stations; mouse-click a station panel or kiln zone to target it.
 - Each kiln displays its target filament color. Select the matching red, blue, yellow, or green filament with **1–4** or by clicking a color button on its pyrometer.
 - Move near a sheave and press **E** to calibrate its pyrometer, or click the pyrometer panel. Each zone has its own temperature, safe setpoint, heating rate, and cooling rate; a correct match drives its temperature toward that setpoint.
 - Select **How to play** below the canvas for a five-step interactive tutorial covering movement, calibration, color matching, temperature regulation, and core safety. Use Back/Next to navigate; opening it during a flight pauses the game.
