@@ -14,10 +14,20 @@
     { id: "green", label: "G", color: "#78d39a" }
   ];
   const safeTemperatures = { blue: 30, green: 45, yellow: 65, red: 82 };
+  const levelOne = {
+    number: 1,
+    title: "FIRST ASCENT",
+    crosswindEnabled: false,
+    conveyorReversalEnabled: false,
+    fixedTargetColors: true
+  };
 
   const state = {
     screen: "title",
+    level: levelOne,
     failedZone: "",
+    tutorialStep: 0,
+    tutorialZonesCalibrated: [false, false],
     elapsed: 0,
     score: 0,
     heat: 36,
@@ -46,8 +56,9 @@
         label: "HIGH CAMP",
         initialTemperature: 36,
         temperature: 36,
+        initialTargetFilament: "green",
         targetTemperature: 45,
-        heatingRate: 4.2,
+        heatingRate: 1.2,
         coolingRate: 7.5,
         safeLimit: 88,
         targetFilament: "green",
@@ -61,8 +72,9 @@
         label: "KILN HOUSE",
         initialTemperature: 60,
         temperature: 60,
+        initialTargetFilament: "yellow",
         targetTemperature: 65,
-        heatingRate: 4.8,
+        heatingRate: 1.4,
         coolingRate: 9.2,
         safeLimit: 92,
         targetFilament: "yellow",
@@ -91,6 +103,8 @@
   function resetGame() {
     state.screen = "playing";
     state.failedZone = "";
+    state.tutorialStep = 0;
+    state.tutorialZonesCalibrated = [false, false];
     state.elapsed = 0;
     state.score = 0;
     state.heat = 0;
@@ -108,7 +122,9 @@
     state.gondola.interactionCooldown = 0;
     state.kilnZones.forEach((zone) => {
       zone.temperature = zone.initialTemperature;
-      zone.targetFilament = recommendedFilament(zone.temperature);
+      zone.targetFilament = state.level.fixedTargetColors
+        ? zone.initialTargetFilament
+        : recommendedFilament(zone.temperature);
       zone.targetTemperature = safeTemperatures[zone.targetFilament];
       zone.regulatedTimer = 0;
       zone.feedback = "READY";
@@ -159,7 +175,9 @@
       zone.feedbackTimer = 5;
       pyrometer.feedback = "MATCH · REGULATED";
       state.activationCount += 1;
-      if (state.activationCount % 3 === 0) {
+      state.tutorialZonesCalibrated[pyrometer.zoneIndex] = true;
+      state.tutorialStep = state.tutorialZonesCalibrated.filter(Boolean).length;
+      if (state.activationCount % 3 === 0 && state.level.conveyorReversalEnabled) {
         state.conveyors.forEach((conveyor) => {
           conveyor.direction *= -1;
         });
@@ -199,6 +217,9 @@
         right: pyrometer.x + 64,
         bottom: 491
       });
+    });
+    [266, 694].forEach((x) => {
+      objects.push({ type: "service platform", left: x - 82, top: 462, right: x + 82, bottom: 476 });
     });
     [276, 703].forEach((x, index) => {
       const scale = index === 0 ? 0.8 : 0.76;
@@ -346,7 +367,9 @@
         zone.regulatedTimer = Math.max(0, zone.regulatedTimer - delta);
       } else {
         zone.temperature = Math.min(120, zone.temperature + zone.heatingRate * delta);
-        zone.targetFilament = recommendedFilament(zone.temperature);
+        if (!state.level.fixedTargetColors) {
+          zone.targetFilament = recommendedFilament(zone.temperature);
+        }
         zone.targetTemperature = safeTemperatures[zone.targetFilament];
       }
       zone.feedbackTimer = Math.max(0, zone.feedbackTimer - delta);
@@ -368,7 +391,7 @@
         state.kilnZones.forEach((zone) => {
           zone.temperature = Math.max(0, zone.temperature - 17);
           zone.core.temperature = Math.max(0, zone.core.temperature - 8);
-          if (zone.regulatedTimer <= 0) {
+          if (zone.regulatedTimer <= 0 && !state.level.fixedTargetColors) {
             zone.targetFilament = recommendedFilament(zone.temperature);
             zone.targetTemperature = safeTemperatures[zone.targetFilament];
           }
@@ -511,6 +534,12 @@
       context.arc(x - 8, y - 1, 4, 0, Math.PI * 2);
       context.arc(x + 8, y - 1, 4, 0, Math.PI * 2);
       context.fill();
+      context.fillStyle = "#405964";
+      context.fillRect(x - 82, 462, 164, 12);
+      context.fillStyle = "#d6e1dc";
+      context.fillRect(x - 82, 462, 164, 3);
+      context.fillStyle = "#b9c9c4";
+      context.fillRect(x - 76, 474, 152, 3);
     });
 
     context.strokeStyle = "rgba(40, 54, 67, 0.88)";
@@ -982,7 +1011,7 @@
     context.fillStyle = "#d1d6e0";
     context.textAlign = "left";
     context.font = "10px 'DM Mono', monospace";
-    context.fillText("HOTTEST KILN ZONE", 40, 44);
+    context.fillText(`LEVEL ${state.level.number} · HOTTEST ZONE`, 40, 44);
 
     context.fillStyle = "rgba(236, 227, 214, 0.16)";
     context.beginPath();
@@ -1037,6 +1066,27 @@
     context.textAlign = "center";
     context.font = "500 10px 'DM Mono', monospace";
     context.fillText(`CONVEYORS REVERSED · ${direction}`, WIDTH / 2, 166);
+    context.textAlign = "left";
+  }
+
+  function drawLevelGuide() {
+    if (state.screen !== "playing") return;
+    const messages = [
+      "GUIDE · Match a kiln target, then calibrate its nearby pyrometer.",
+      "GOOD MATCH · Now calibrate the other kiln with its target filament.",
+      "LEVEL 1 GUIDE COMPLETE · Keep both cores safe; belts stay stable."
+    ];
+    context.fillStyle = "rgba(25, 43, 48, 0.88)";
+    context.beginPath();
+    context.roundRect(258, 148, 444, 28, 7);
+    context.fill();
+    context.strokeStyle = "rgba(168, 210, 192, 0.56)";
+    context.lineWidth = 1;
+    context.stroke();
+    context.fillStyle = "#d4e9dc";
+    context.textAlign = "center";
+    context.font = "9px 'DM Mono', monospace";
+    context.fillText(messages[Math.min(state.tutorialStep, messages.length - 1)], WIDTH / 2, 166);
     context.textAlign = "left";
   }
 
@@ -1102,6 +1152,7 @@
     if (state.screen !== "title") drawHud();
     drawCoreWarning(time);
     drawConveyorEvent(time);
+    drawLevelGuide();
     if (state.screen === "title") {
       drawOverlay("Gondola Pyrometer", [
         "Regulate both kilns to protect their fragile cores.",
