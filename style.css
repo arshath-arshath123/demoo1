@@ -121,6 +121,10 @@ canvas {
   display: none;
 }
 
+.arcade-menu[hidden] {
+  display: none;
+}
+
 .arcade-menu h2,
 .pause-menu h2 {
   margin: 2px 0 10px;

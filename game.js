@@ -1685,10 +1685,10 @@
     if (tutorialDialog.open) tutorialDialog.close();
     if (resultDialog.open) resultDialog.close();
     state.level = levelOne;
-    updateLevelChrome();
+    resetGame();
     state.screen = "title";
-    keys.clear();
-    pointer.active = false;
+    mainMenu.hidden = false;
+    pauseMenu.hidden = true;
     mainMenu.hidden = false;
     pauseMenu.hidden = true;
   }
