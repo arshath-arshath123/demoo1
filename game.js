@@ -21,6 +21,9 @@
     elapsed: 0,
     score: 0,
     heat: 36,
+    activationCount: 0,
+    conveyorDirection: 1,
+    conveyorEventTimer: 0,
     spawnTimer: 0,
     lastFrame: 0,
     gondola: {
@@ -68,7 +71,7 @@
     ],
     pyrometers: [
       { x: 266, zoneIndex: 0, temperature: 36, filament: "green", feedback: "READY", feedbackTimer: 0 },
-      { x: 694, zoneIndex: 1, temperature: 44, filament: "green", feedback: "READY", feedbackTimer: 0 }
+      { x: 694, zoneIndex: 1, temperature: 60, filament: "green", feedback: "READY", feedbackTimer: 0 }
     ],
     frost: []
   };
@@ -88,6 +91,9 @@
     state.elapsed = 0;
     state.score = 0;
     state.heat = 0;
+    state.activationCount = 0;
+    state.conveyorDirection = 1;
+    state.conveyorEventTimer = 0;
     state.spawnTimer = 0.3;
     state.gondola.x = WIDTH / 2;
     state.gondola.y = 337;
@@ -146,6 +152,13 @@
       zone.feedback = "ZONE REGULATED";
       zone.feedbackTimer = 5;
       pyrometer.feedback = "MATCH · REGULATED";
+      state.activationCount += 1;
+      if (state.activationCount % 3 === 0) {
+        state.conveyorDirection *= -1;
+        state.conveyorEventTimer = 3.5;
+        pyrometer.feedback = "BELTS REVERSED";
+        pyrometer.feedbackTimer = 3.5;
+      }
     } else {
       zone.feedback = `NEED ${zone.targetFilament.toUpperCase()}`;
       zone.feedbackTimer = 1.5;
@@ -251,6 +264,7 @@
     if (state.screen !== "playing") return;
 
     state.elapsed += delta;
+    state.conveyorEventTimer = Math.max(0, state.conveyorEventTimer - delta);
     state.spawnTimer -= delta;
     if (state.spawnTimer <= 0 && state.frost.length < 5) {
       spawnFrost();
@@ -631,11 +645,24 @@
     context.fillStyle = "#93a9a7";
     context.fillRect(x - 47, y + 35, 94, 2);
     context.fillStyle = "rgba(201, 219, 213, 0.48)";
-    const beltOffset = (time * 26) % 14;
+    const beltOffset = ((time * 26 * state.conveyorDirection) % 14 + 14) % 14;
     for (let mark = -1; mark < 8; mark += 1) {
       const beltX = x - 44 + mark * 14 + beltOffset;
       if (beltX <= x + 43) context.fillRect(beltX, y + 39, 7, 2);
     }
+    context.fillStyle = "#dbe8df";
+    context.beginPath();
+    if (state.conveyorDirection > 0) {
+      context.moveTo(x + 33, y + 36);
+      context.lineTo(x + 42, y + 40);
+      context.lineTo(x + 33, y + 44);
+    } else {
+      context.moveTo(x - 33, y + 36);
+      context.lineTo(x - 42, y + 40);
+      context.lineTo(x - 33, y + 44);
+    }
+    context.closePath();
+    context.fill();
     context.fillStyle = "#d7e2df";
     context.font = "9px 'DM Mono', monospace";
     context.textAlign = "center";
@@ -920,16 +947,47 @@
     context.font = "500 15px 'DM Mono', monospace";
     context.fillText(`${Math.round(state.heat)}°`, 194, 64);
 
+    const rightHudX = WIDTH - 208;
     context.fillStyle = "rgba(13, 18, 33, 0.68)";
     context.beginPath();
-    context.roundRect(WIDTH - 158, 22, 134, 54, 9);
+    context.roundRect(rightHudX, 22, 184, 70, 9);
     context.fill();
     context.fillStyle = "#d1d6e0";
     context.font = "10px 'DM Mono', monospace";
-    context.fillText("FROST STORED", WIDTH - 142, 44);
+    context.fillText("ACTIVATIONS", rightHudX + 14, 44);
+    context.fillStyle = "#f3eee6";
+    context.font = "500 17px 'DM Mono', monospace";
+    context.fillText(String(state.activationCount).padStart(2, "0"), rightHudX + 14, 67);
+    context.strokeStyle = "rgba(177, 190, 221, 0.2)";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.moveTo(rightHudX + 100, 34);
+    context.lineTo(rightHudX + 100, 80);
+    context.stroke();
+    context.fillStyle = "#d1d6e0";
+    context.font = "10px 'DM Mono', monospace";
+    context.fillText("FROST", rightHudX + 114, 44);
     context.fillStyle = "#a9f1fb";
     context.font = "500 17px 'DM Mono', monospace";
-    context.fillText(String(state.score).padStart(2, "0"), WIDTH - 142, 65);
+    context.fillText(String(state.score).padStart(2, "0"), rightHudX + 114, 67);
+  }
+
+  function drawConveyorEvent(time) {
+    if (state.screen !== "playing" || state.conveyorEventTimer <= 0) return;
+    const opacity = 0.78 + (Math.sin(time * 10) + 1) * 0.1;
+    const direction = state.conveyorDirection > 0 ? "RIGHT" : "LEFT";
+    context.fillStyle = `rgba(59, 43, 26, ${opacity})`;
+    context.beginPath();
+    context.roundRect(340, 148, 280, 28, 7);
+    context.fill();
+    context.strokeStyle = `rgba(255, 190, 103, ${opacity})`;
+    context.lineWidth = 2;
+    context.stroke();
+    context.fillStyle = "#ffd08b";
+    context.textAlign = "center";
+    context.font = "500 10px 'DM Mono', monospace";
+    context.fillText(`CONVEYORS REVERSED · ${direction}`, WIDTH / 2, 166);
+    context.textAlign = "left";
   }
 
   function drawCoreWarning(time) {
@@ -993,6 +1051,7 @@
 
     if (state.screen !== "title") drawHud();
     drawCoreWarning(time);
+    drawConveyorEvent(time);
     if (state.screen === "title") {
       drawOverlay("Gondola Pyrometer", [
         "Regulate both kilns to protect their fragile cores.",
