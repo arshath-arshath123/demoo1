@@ -28,7 +28,10 @@
     crosswindEnabled: true,
     conveyorReversalEnabled: true,
     fixedTargetColors: true,
-    survivalDuration: 75
+    survivalDuration: 75,
+    activationDuration: 3.5,
+    windStrengthScale: 1.25,
+    playerSpeedScale: 0.92
   };
   const tutorialSteps = [
     {
@@ -375,11 +378,12 @@
     if (matched) {
       zone.targetTemperature = safeTemperatures[zone.targetFilament];
       pyrometer.targetTemperature = zone.targetTemperature;
-      zone.regulatedTimer = 5;
+      const activationDuration = state.level.activationDuration || 5;
+      zone.regulatedTimer = activationDuration;
       zone.feedback = "ZONE REGULATED";
-      zone.feedbackTimer = 5;
+      zone.feedbackTimer = activationDuration;
       pyrometer.activated = true;
-      pyrometer.activationTimer = 5;
+      pyrometer.activationTimer = activationDuration;
       pyrometer.feedback = "MATCH · REGULATED";
       pyrometer.networkPulse = 2.5;
       pyrometer.networkLinks.forEach((nodeId) => {
@@ -555,7 +559,9 @@
     if (state.level.crosswindEnabled) {
       const gust = Math.sin(state.elapsed * 0.31) * 18;
       const turbulence = Math.sin(state.elapsed * 1.17 + 1.4) * 7;
-      state.windStrength = Math.max(18, Math.min(100, 58 + gust + turbulence));
+      const windStrengthScale = state.level.windStrengthScale || 1;
+      state.windStrength = Math.max(18, Math.min(100,
+        (58 + gust + turbulence) * windStrengthScale));
       state.swayAngle += ((Math.sin(state.elapsed * state.swaySpeed) *
         (state.windStrength / 100) * 9) - state.swayAngle) *
         Math.min(1, delta * 2.4);
@@ -589,13 +595,14 @@
     const verticalDirection = Number(keys.has("arrowdown") || keys.has("s")) -
       Number(keys.has("arrowup") || keys.has("w"));
     let movingHorizontally = direction !== 0;
-    let deltaX = direction * state.gondola.speed * delta;
+    const playerSpeedScale = state.level.playerSpeedScale || 1;
+    let deltaX = direction * state.gondola.speed * playerSpeedScale * delta;
     if (pointer.active) {
       const difference = pointer.x - state.gondola.x;
       movingHorizontally = Math.abs(difference) > 1;
       if (movingHorizontally) state.gondola.facing = Math.sign(difference);
       deltaX = Math.sign(difference) *
-        Math.min(Math.abs(difference), state.gondola.speed * delta);
+        Math.min(Math.abs(difference), state.gondola.speed * playerSpeedScale * delta);
     }
     const conveyorDrift = getConveyorDrift(state.gondola.x, state.gondola.y, delta);
     deltaX += conveyorDrift;
@@ -1474,11 +1481,14 @@
   function drawLevelGuide() {
     if (state.screen !== "playing") return;
     const remainingZone = state.kilnZones.find((zone) => !zone.regulatedOnce);
+    const advancedPrefix = state.level.number === 2
+      ? "SUMMIT · "
+      : "";
     const message = !remainingZone
-      ? `CHALLENGE COMPLETE · All ${state.kilnZones.length} kilns regulated. Keep every core safe.`
+      ? `${advancedPrefix}CHALLENGE COMPLETE · All ${state.kilnZones.length} kilns regulated. Keep every core safe.`
       : state.kilnZones.some((zone) => zone.regulatedOnce)
-        ? `ZONE REGULATED · Match ${remainingZone.label} to complete Level ${state.level.number}.`
-        : `CHALLENGE · Match all target filaments to regulate ${state.kilnZones.length} kilns.`;
+        ? `${advancedPrefix}ZONE REGULATED · Match ${remainingZone.label} to complete Level ${state.level.number}.`
+        : `${advancedPrefix}MATCH ALL TARGETS · Regulate ${state.kilnZones.length} nodes; manage belts and wind.`;
     context.fillStyle = "rgba(25, 43, 48, 0.88)";
     context.beginPath();
     context.roundRect(258, 148, 444, 28, 7);
