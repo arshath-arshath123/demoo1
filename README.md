@@ -14,4 +14,5 @@ Open `index.html` in a modern browser.
 - Press **Enter** or click to start or restart.
 - Press **P** or **Escape** to pause or resume.
 
-Collect the glowing frost to cool the cabin before its temperature reaches 100°.
+Collect the glowing frost and regulate both kiln zones before a fragile core reaches its melting threshold.
+Each core displays its temperature tolerance and melt threshold. A kiln crossing its safe limit triggers a flashing warning; reaching the core's melt threshold ends the run.

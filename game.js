@@ -17,6 +17,7 @@
 
   const state = {
     screen: "title",
+    failedZone: "",
     elapsed: 0,
     score: 0,
     heat: 36,
@@ -34,8 +35,36 @@
       facing: 1
     },
     kilnZones: [
-      { x: 75, label: "HIGH CAMP", initialTemperature: 36, temperature: 36, targetTemperature: 45, heatingRate: 4.2, coolingRate: 7.5, targetFilament: "green", regulatedTimer: 0, feedback: "READY", feedbackTimer: 0 },
-      { x: WIDTH - 75, label: "KILN HOUSE", initialTemperature: 60, temperature: 60, targetTemperature: 65, heatingRate: 4.8, coolingRate: 9.2, targetFilament: "yellow", regulatedTimer: 0, feedback: "READY", feedbackTimer: 0 }
+      {
+        x: 75,
+        label: "HIGH CAMP",
+        initialTemperature: 36,
+        temperature: 36,
+        targetTemperature: 45,
+        heatingRate: 4.2,
+        coolingRate: 7.5,
+        safeLimit: 88,
+        targetFilament: "green",
+        regulatedTimer: 0,
+        feedback: "READY",
+        feedbackTimer: 0,
+        core: { temperature: 36, temperatureTolerance: 8, meltingThreshold: 105, responseRate: 0.9, warning: false }
+      },
+      {
+        x: WIDTH - 75,
+        label: "KILN HOUSE",
+        initialTemperature: 60,
+        temperature: 60,
+        targetTemperature: 65,
+        heatingRate: 4.8,
+        coolingRate: 9.2,
+        safeLimit: 92,
+        targetFilament: "yellow",
+        regulatedTimer: 0,
+        feedback: "READY",
+        feedbackTimer: 0,
+        core: { temperature: 60, temperatureTolerance: 10, meltingThreshold: 112, responseRate: 0.75, warning: false }
+      }
     ],
     pyrometers: [
       { x: 266, zoneIndex: 0, temperature: 36, filament: "green", feedback: "READY", feedbackTimer: 0 },
@@ -55,6 +84,7 @@
 
   function resetGame() {
     state.screen = "playing";
+    state.failedZone = "";
     state.elapsed = 0;
     state.score = 0;
     state.heat = 0;
@@ -71,6 +101,8 @@
       zone.regulatedTimer = 0;
       zone.feedback = "READY";
       zone.feedbackTimer = 0;
+      zone.core.temperature = zone.initialTemperature;
+      zone.core.warning = false;
     });
     state.pyrometers.forEach((pyrometer) => {
       pyrometer.temperature = state.kilnZones[pyrometer.zoneIndex].temperature;
@@ -261,6 +293,10 @@
         zone.targetTemperature = safeTemperatures[zone.targetFilament];
       }
       zone.feedbackTimer = Math.max(0, zone.feedbackTimer - delta);
+      zone.core.temperature += (zone.temperature - zone.core.temperature) *
+        Math.min(1, zone.core.responseRate * delta);
+      zone.core.warning = zone.temperature > zone.safeLimit ||
+        zone.core.temperature + zone.core.temperatureTolerance >= zone.core.meltingThreshold;
     });
     state.pyrometers.forEach((pyrometer) => {
       pyrometer.temperature = state.kilnZones[pyrometer.zoneIndex].temperature;
@@ -274,6 +310,7 @@
         state.score += 1;
         state.kilnZones.forEach((zone) => {
           zone.temperature = Math.max(0, zone.temperature - 17);
+          zone.core.temperature = Math.max(0, zone.core.temperature - 8);
           if (zone.regulatedTimer <= 0) {
             zone.targetFilament = recommendedFilament(zone.temperature);
             zone.targetTemperature = safeTemperatures[zone.targetFilament];
@@ -285,7 +322,13 @@
     });
 
     state.heat = Math.max(...state.kilnZones.map((zone) => zone.temperature));
-    if (state.heat >= 100) state.screen = "gameover";
+    const failedZone = state.kilnZones.find((zone) =>
+      zone.core.temperature >= zone.core.meltingThreshold
+    );
+    if (failedZone) {
+      state.failedZone = failedZone.label;
+      state.screen = "gameover";
+    }
   }
 
   function drawBackground(time) {
@@ -551,6 +594,19 @@
     context.restore();
     context.fillStyle = "#293943";
     context.fillRect(x - 7, y + 17, 14, 16);
+    const corePulse = zone.core.warning ? 0.75 + (Math.sin(time * 11) + 1) * 0.12 : 0.8;
+    context.save();
+    context.shadowColor = zone.core.warning ? "#ff514b" : "#8de9ff";
+    context.shadowBlur = zone.core.warning ? 16 * corePulse : 7;
+    context.fillStyle = zone.core.warning ? "#ff554e" : "#9de8ef";
+    context.beginPath();
+    context.moveTo(x, y + 18);
+    context.lineTo(x + 5, y + 24);
+    context.lineTo(x, y + 30);
+    context.lineTo(x - 5, y + 24);
+    context.closePath();
+    context.fill();
+    context.restore();
     context.fillStyle = "#d3d9d0";
     context.fillRect(x - 39, y + 34, 78, 5);
 
@@ -584,11 +640,18 @@
     context.font = "9px 'DM Mono', monospace";
     context.textAlign = "center";
     context.fillText(zone.label, x, y + 65);
-    if (zone.feedbackTimer > 0) {
-      context.fillStyle = zone.regulatedTimer > 0 ? "#78d39a" : "#f7ca61";
-      context.font = "7px 'DM Mono', monospace";
-      context.fillText(zone.feedback, x, y + 76);
-    }
+    context.fillStyle = zone.core.warning ? "#ff766a" : "#91a7a7";
+    context.font = "6px 'DM Mono', monospace";
+    context.fillText(
+      `CORE ${Math.round(zone.core.temperature)}° · SAFE ${zone.safeLimit}°`,
+      x,
+      y + 76
+    );
+    context.fillText(
+      `TOL ${zone.core.temperatureTolerance}° · MELT ${zone.core.meltingThreshold}°`,
+      x,
+      y + 85
+    );
   }
 
   function drawCabin(x, time, scale, color) {
@@ -869,6 +932,27 @@
     context.fillText(String(state.score).padStart(2, "0"), WIDTH - 142, 65);
   }
 
+  function drawCoreWarning(time) {
+    if (state.screen === "title") return;
+    const warningZones = state.kilnZones.filter((zone) => zone.core.warning);
+    if (warningZones.length === 0) return;
+
+    const opacity = 0.78 + (Math.sin(time * 9) + 1) * 0.1;
+    const names = warningZones.map((zone) => zone.label).join(" + ");
+    context.fillStyle = `rgba(62, 20, 29, ${opacity})`;
+    context.beginPath();
+    context.roundRect(302, 105, 356, 34, 8);
+    context.fill();
+    context.strokeStyle = `rgba(255, 104, 91, ${opacity})`;
+    context.lineWidth = 2;
+    context.stroke();
+    context.fillStyle = "#ff8175";
+    context.textAlign = "center";
+    context.font = "500 11px 'DM Mono', monospace";
+    context.fillText(`CORE WARNING · ${names}`, WIDTH / 2, 127);
+    context.textAlign = "left";
+  }
+
   function drawOverlay(title, lines, accent) {
     context.fillStyle = "rgba(10, 14, 27, 0.56)";
     context.fillRect(0, 0, WIDTH, HEIGHT);
@@ -908,9 +992,10 @@
     drawGondola();
 
     if (state.screen !== "title") drawHud();
+    drawCoreWarning(time);
     if (state.screen === "title") {
       drawOverlay("Gondola Pyrometer", [
-        "Cross the caldera before the cabin overheats.",
+        "Regulate both kilns to protect their fragile cores.",
         "Use arrows or WASD to move. Collect frost to cool the cabin.",
         "Match the kiln target with its filament.",
         "Get near a sheave; select 1–4, then press E."
@@ -918,7 +1003,10 @@
     } else if (state.screen === "paused") {
       drawOverlay("Flight paused", ["Your gondola is holding position."], "#a9f1fb");
     } else if (state.screen === "gameover") {
-      drawOverlay("Cabin overheated", [`Frost collected: ${state.score}`, "The caldera claims another car."], "#ff9072");
+      drawOverlay("Core melted", [
+        `${state.failedZone} fragile core crossed its melting threshold.`,
+        `Frost collected: ${state.score}`
+      ], "#ff9072");
     }
   }
 
