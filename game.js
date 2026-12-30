@@ -1356,10 +1356,106 @@
     context.restore();
   }
 
+  function drawDetailedStatusHud() {
+    if (state.screen === "title") return;
+    const panelX = 24;
+    const panelY = 502;
+    const panelWidth = 912;
+    const remaining = Math.max(0, state.level.survivalDuration - state.elapsed);
+    const swayStatus = state.level.crosswindEnabled
+      ? `GONDOLA SWAY ${Math.abs(state.swayAngle).toFixed(1)}°`
+      : "GONDOLA SWAY CALM";
+
+    context.fillStyle = "rgba(13, 18, 33, 0.82)";
+    context.beginPath();
+    context.roundRect(panelX, panelY, panelWidth, 78, 9);
+    context.fill();
+    context.strokeStyle = "rgba(169, 241, 251, 0.16)";
+    context.lineWidth = 1;
+    context.stroke();
+
+    context.fillStyle = "#d1d6e0";
+    context.textAlign = "left";
+    context.font = "9px 'DM Mono', monospace";
+    context.fillText(
+      `ZONE TELEMETRY · ${Math.ceil(remaining)}s REMAINING · ${swayStatus}`,
+      panelX + 14,
+      panelY + 16
+    );
+
+    const progress = Math.min(1, state.elapsed / state.level.survivalDuration);
+    context.fillStyle = "rgba(236, 227, 214, 0.16)";
+    context.beginPath();
+    context.roundRect(panelX + 620, panelY + 10, 278, 5, 3);
+    context.fill();
+    context.fillStyle = "#a9f1fb";
+    context.beginPath();
+    context.roundRect(panelX + 620, panelY + 10, 278 * progress, 5, 3);
+    context.fill();
+
+    const zoneCount = state.kilnZones.length;
+    const cardGap = 8;
+    const cardWidth = (panelWidth - 28 - cardGap * (zoneCount - 1)) / zoneCount;
+    state.kilnZones.forEach((zone, index) => {
+      const cardX = panelX + 14 + index * (cardWidth + cardGap);
+      const pyrometer = state.pyrometers.find((node) => node.zoneIndex === index);
+      const targetFilament = filamentTypes.find((filament) => filament.id === zone.targetFilament);
+      const selectedFilament = pyrometer
+        ? filamentTypes.find((filament) => filament.id === pyrometer.filament)
+        : null;
+
+      context.fillStyle = "rgba(31, 43, 61, 0.82)";
+      context.beginPath();
+      context.roundRect(cardX, panelY + 23, cardWidth, 44, 6);
+      context.fill();
+
+      context.fillStyle = "#d8dfeb";
+      context.font = "8px 'DM Mono', monospace";
+      context.textAlign = "left";
+      context.fillText(
+        `${pyrometer ? pyrometer.id : "NODE"} · ${zone.label}`,
+        cardX + 8,
+        panelY + 36
+      );
+      context.fillStyle = targetFilament ? targetFilament.color : "#91a7a7";
+      context.fillText(
+        `TARGET ${zone.targetFilament.toUpperCase()} · ${Math.round(zone.temperature)}°C`,
+        cardX + 8,
+        panelY + 49
+      );
+      context.fillStyle = selectedFilament ? selectedFilament.color : "#91a7a7";
+      context.fillText(
+        `SELECT ${pyrometer ? pyrometer.filament.toUpperCase() : "-"}`,
+        cardX + 8,
+        panelY + 62
+      );
+      context.fillStyle = isZoneSafe(zone) ? "#8ce3ed" : "#ff8175";
+      context.textAlign = "right";
+      context.fillText(
+        isZoneSafe(zone) ? "CORE SAFE" : "CORE WARN",
+        cardX + cardWidth - 7,
+        panelY + 62
+      );
+      context.textAlign = "left";
+    });
+  }
+
   function drawWindIndicator(time) {
-    if (!state.level.crosswindEnabled) return;
+    if (!state.level.crosswindEnabled) {
+      context.fillStyle = "rgba(13, 18, 33, 0.68)";
+      context.beginPath();
+      context.roundRect(786, 100, 150, 34, 7);
+      context.fill();
+      context.fillStyle = "#91a7a7";
+      context.textAlign = "center";
+      context.font = "9px 'DM Mono', monospace";
+      context.fillText("WIND OFF · SWAY CALM", 861, 121);
+      context.textAlign = "left";
+      return;
+    }
     const strength = Math.round(state.windStrength);
     const direction = state.crosswind >= 0 ? "E" : "W";
+    const swayStatus = Math.abs(state.swayAngle) >= 5 ? "ACTIVE" : "LIGHT";
     context.fillStyle = "rgba(13, 18, 33, 0.68)";
     context.beginPath();
     context.roundRect(786, 100, 150, 34, 7);
@@ -1369,14 +1465,18 @@
     context.fillStyle = strength > 75 ? "#ff8175" : "#a9f1fb";
     context.textAlign = "center";
     context.font = "9px 'DM Mono', monospace";
-    context.fillText(`WIND ${direction} ${strength} · ${state.swayAngle.toFixed(1)}°`, 861, 121);
+    context.fillText(
+      `WIND ${direction} ${strength} · SWAY ${swayStatus} ${state.swayAngle.toFixed(1)}°`,
+      861,
+      121
+    );
     context.textAlign = "left";
   }
 
   function drawHud() {
     context.fillStyle = "rgba(13, 18, 33, 0.68)";
     context.beginPath();
-    context.roundRect(24, 22, 227, 70, 9);
+    context.roundRect(24, 22, 227, 94, 9);
     context.fill();
     context.fillStyle = "#d1d6e0";
     context.textAlign = "left";
@@ -1395,6 +1495,28 @@
     context.fillStyle = "#f3eee6";
     context.font = "500 15px 'DM Mono', monospace";
     context.fillText(`${Math.round(state.heat)}°`, 194, 64);
+    context.fillStyle = "#d1d6e0";
+    context.font = "9px 'DM Mono', monospace";
+    context.fillText(`SCORE ${String(state.score).padStart(6, "0")}`, 40, 76);
+    const selectedNode = state.pyrometers[state.selectedPyrometerIndex] || state.pyrometers[0];
+    if (selectedNode) {
+      const selectedFilament = filamentTypes.find((filament) => filament.id === selectedNode.filament);
+      context.fillStyle = selectedFilament ? selectedFilament.color : "#91a7a7";
+      context.fillText(
+        `SELECT ${selectedNode.id} · ${selectedNode.filament.toUpperCase()}`,
+        40,
+        91
+      );
+    }
+    const stageProgress = Math.min(1, state.elapsed / state.level.survivalDuration);
+    context.fillStyle = "rgba(236, 227, 214, 0.16)";
+    context.beginPath();
+    context.roundRect(40, 101, 142, 5, 3);
+    context.fill();
+    context.fillStyle = "#a9f1fb";
+    context.beginPath();
+    context.roundRect(40, 101, 142 * stageProgress, 5, 3);
+    context.fill();
 
     const centerHudX = 270;
     context.fillStyle = "rgba(13, 18, 33, 0.72)";
@@ -1420,7 +1542,12 @@
         : centerHudX + 14 + index * 202;
       const zoneY = state.level.number === 2 && index >= 2 ? 72 : 62;
       context.fillStyle = "#c5d5d0";
-      context.fillText(zone.label, zoneLeft, zoneY);
+      const targetName = filamentTypes.find((filament) => filament.id === zone.targetFilament);
+      context.fillText(
+        `${zone.label} · ${Math.round(zone.temperature)}° · ${targetName ? targetName.label : "?"}`,
+        zoneLeft,
+        zoneY
+      );
       context.textAlign = "right";
       context.fillStyle = isZoneSafe(zone) ? "#8ce3ed" : "#ff8175";
       context.fillText(isZoneSafe(zone) ? "CORE SAFE" : "CORE WARNING", zoneLeft + 188, zoneY);
@@ -1611,7 +1738,10 @@
     drawFrost(time);
     drawGondola();
 
-    if (state.screen !== "title") drawHud();
+    if (state.screen !== "title") {
+      drawHud();
+      drawDetailedStatusHud();
+    }
     drawWindIndicator(time);
     drawCoreWarning(time);
     drawConveyorEvent(time);

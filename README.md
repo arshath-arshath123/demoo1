@@ -22,6 +22,7 @@ Open `index.html` in a modern browser.
 - Level 2 uses active cable sway: wind strength, sway angle, and sway speed vary during the run. Gondola cabins and suspended pyrometer platforms shift horizontally; crosswind also adds drift without removing arrow/WASD or pointer responsiveness.
 - Global pyrometer activations drive conveyor reversals. Every third activation reverses the conveyor pair adjacent to the activated node, and the reversal cycle plus every belt direction are shown in the HUD.
 - Level 2 combines the full challenge: four linked nodes, distinct target filaments and temperatures, short 3.5-second regulation windows, four reversal-aware conveyors, moving gondolas, narrow platforms, active crosswind, and 75-second core protection.
+- The complete HUD shows level, score, selected and target filament colors, kiln temperatures, core safety, activation count, individual conveyor directions, crosswind strength, gondola sway angle/status, zone regulation progress, and remaining stage time.
 - Press **Enter** or click to start or restart.
 - Press **P** or **Escape** to pause or resume.
 
