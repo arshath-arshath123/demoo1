@@ -43,6 +43,10 @@
     { base: 421, color: "#91aebc", shade: "#7896a8", snow: "#e7f2ef", peaks: [[-90, 145], [95, 205], [283, 160], [470, 235], [665, 175], [845, 220], [1040, 155]] },
     { base: 477, color: "#637f91", shade: "#526c80", snow: "#d9e8e7", peaks: [[-120, 115], [80, 175], [255, 130], [440, 195], [605, 142], [790, 184], [1000, 135]] }
   ];
+  const cliffProfiles = [
+    [[0, 446], [75, 421], [142, 450], [207, 437], [265, 481], [320, 496], [382, HEIGHT]],
+    [[574, HEIGHT], [626, 494], [687, 471], [748, 432], [817, 452], [880, 419], [WIDTH, 442]]
+  ];
 
   function resetGame() {
     state.screen = "playing";
@@ -67,7 +71,7 @@
 
   function spawnFrost() {
     state.frost.push({
-      x: 100 + Math.random() * (WIDTH - 200),
+      x: 160 + Math.random() * (WIDTH - 320),
       y: 286 + Math.random() * 52,
       phase: Math.random() * Math.PI * 2
     });
@@ -96,7 +100,98 @@
     state.gondola.interactionCooldown = 1.6;
   }
 
-  function update(delta) {
+  function getSolidObjects(time) {
+    const objects = [];
+    [75, WIDTH - 75].forEach((x) => {
+      objects.push({ type: "kiln station", left: x - 51, top: 235, right: x + 51, bottom: 313 });
+      objects.push({ type: "conveyor belt", left: x - 48, top: 313, right: x + 48, bottom: 328 });
+    });
+    state.pyrometers.forEach((pyrometer) => {
+      objects.push({
+        type: "pyrometer housing",
+        left: pyrometer.x - 64,
+        top: 403,
+        right: pyrometer.x + 64,
+        bottom: 491
+      });
+    });
+    [276, 703].forEach((x, index) => {
+      const scale = index === 0 ? 0.8 : 0.76;
+      const sway = Math.sin(time * 1.1 + x) * 2;
+      const centerY = cableY(x) + 32 + sway;
+      const halfWidth = 22 * scale;
+      objects.push({
+        type: "gondola platform",
+        left: x - halfWidth,
+        top: centerY - 13 * scale,
+        right: x + halfWidth,
+        bottom: centerY + 16 * scale
+      });
+    });
+    return objects;
+  }
+
+  function boxesOverlap(first, second) {
+    return first.left < second.right && first.right > second.left &&
+      first.top < second.bottom && first.bottom > second.top;
+  }
+
+  function cliffTopAt(profile, x) {
+    for (let index = 0; index < profile.length - 1; index += 1) {
+      const start = profile[index];
+      const end = profile[index + 1];
+      if (x >= start[0] && x <= end[0]) {
+        const progress = (x - start[0]) / (end[0] - start[0]);
+        return start[1] + (end[1] - start[1]) * progress;
+      }
+    }
+    return null;
+  }
+
+  function intersectsCliff(player) {
+    for (const profile of cliffProfiles) {
+      let highestSurface = HEIGHT;
+      const left = Math.max(player.left, profile[0][0]);
+      const right = Math.min(player.right, profile[profile.length - 1][0]);
+      for (let x = left; x <= right; x += 4) {
+        const surface = cliffTopAt(profile, x);
+        if (surface !== null) highestSurface = Math.min(highestSurface, surface);
+      }
+      if (highestSurface < HEIGHT && player.bottom > highestSurface && player.top < HEIGHT) return true;
+    }
+    return false;
+  }
+
+  function collidesAt(x, y, time) {
+    const player = { left: x - 37, right: x + 37, top: y - 25, bottom: y + 26 };
+    if (x - 39 < 0 || x + 39 > WIDTH || y - 25 < 0 || y + 26 > HEIGHT) return true;
+    if (intersectsCliff(player)) return true;
+    return getSolidObjects(time).some((object) => boxesOverlap(player, object));
+  }
+
+  function moveGondola(deltaX, deltaY, time) {
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(deltaX), Math.abs(deltaY)) / 6));
+    const stepX = deltaX / steps;
+    const stepY = deltaY / steps;
+    for (let step = 0; step < steps; step += 1) {
+      const nextX = Math.max(39, Math.min(WIDTH - 39, state.gondola.x + stepX));
+      if (!collidesAt(nextX, state.gondola.y, time)) state.gondola.x = nextX;
+
+      const minimumY = cableY(state.gondola.x) + 31;
+      const nextY = Math.max(minimumY, Math.min(HEIGHT - 26, state.gondola.y + stepY));
+      if (!collidesAt(state.gondola.x, nextY, time)) state.gondola.y = nextY;
+    }
+  }
+
+  function nearestPyrometer() {
+    return state.pyrometers.reduce((nearest, current) =>
+      Math.abs(current.x - state.gondola.x) < Math.abs(nearest.x - state.gondola.x)
+        ? current
+        : nearest
+    );
+  }
+
+  function update(delta, time) {
     if (state.screen !== "playing") return;
 
     state.elapsed += delta;
@@ -107,25 +202,21 @@
       state.spawnTimer = 1.15;
     }
 
-    const direction = Number(keys.has("ArrowRight") || keys.has("d")) -
-      Number(keys.has("ArrowLeft") || keys.has("a"));
+    const direction = Number(keys.has("arrowright") || keys.has("d")) -
+      Number(keys.has("arrowleft") || keys.has("a"));
     const verticalDirection = Number(keys.has("arrowdown") || keys.has("s")) -
       Number(keys.has("arrowup") || keys.has("w"));
     let movingHorizontally = direction !== 0;
+    let deltaX = direction * state.gondola.speed * delta;
     if (pointer.active) {
       const difference = pointer.x - state.gondola.x;
       movingHorizontally = Math.abs(difference) > 1;
       if (movingHorizontally) state.gondola.facing = Math.sign(difference);
-      state.gondola.x += Math.sign(difference) *
+      deltaX = Math.sign(difference) *
         Math.min(Math.abs(difference), state.gondola.speed * delta);
-    } else {
-      state.gondola.x += direction * state.gondola.speed * delta;
     }
-    state.gondola.x = Math.max(42, Math.min(WIDTH - 42, state.gondola.x));
     if (direction !== 0) state.gondola.facing = direction;
-    const minimumY = cableY(state.gondola.x) + 31;
-    state.gondola.y += verticalDirection * state.gondola.verticalSpeed * delta;
-    state.gondola.y = Math.max(minimumY, Math.min(HEIGHT - 52, state.gondola.y));
+    moveGondola(deltaX, verticalDirection * state.gondola.verticalSpeed * delta, time);
     state.gondola.animationTime += delta;
     state.gondola.interactionTimer = Math.max(0, state.gondola.interactionTimer - delta);
     state.gondola.interactionCooldown = Math.max(0, state.gondola.interactionCooldown - delta);
@@ -302,7 +393,7 @@
   function drawPyrometers(time) {
     state.pyrometers.forEach((pyrometer, index) => {
       const x = pyrometer.x;
-      const y = 393;
+      const y = 446;
       const expected = recommendedFilament(pyrometer.temperature);
       const activeColor = filamentTypes.find((filament) => filament.id === pyrometer.filament).color;
 
@@ -357,7 +448,7 @@
       context.font = "7px 'DM Mono', monospace";
       context.textAlign = "center";
       context.fillText(
-        pyrometer.feedbackTimer > 0 ? pyrometer.feedback : "CLICK FILAMENT · E CAL",
+        pyrometer.feedbackTimer > 0 ? pyrometer.feedback : "CLICK / 1-4 · E NEAR",
         x,
         y + 41
       );
@@ -420,6 +511,16 @@
     context.fillRect(x - 51, y + 42, 102, 9);
     context.fillStyle = "#e4ece6";
     context.fillRect(x - 51, y + 40, 102, 3);
+    context.fillStyle = "#263a44";
+    context.fillRect(x - 47, y + 35, 94, 10);
+    context.fillStyle = "#93a9a7";
+    context.fillRect(x - 47, y + 35, 94, 2);
+    context.fillStyle = "rgba(201, 219, 213, 0.48)";
+    const beltOffset = (time * 26) % 14;
+    for (let mark = -1; mark < 8; mark += 1) {
+      const beltX = x - 44 + mark * 14 + beltOffset;
+      if (beltX <= x + 43) context.fillRect(beltX, y + 39, 7, 2);
+    }
     context.fillStyle = "#d7e2df";
     context.font = "9px 'DM Mono', monospace";
     context.textAlign = "center";
@@ -747,7 +848,7 @@
       drawOverlay("Gondola Pyrometer", [
         "Cross the caldera before the cabin overheats.",
         "Use arrows or WASD to move. Collect frost to cool the cabin.",
-        "Click a filament or press 1–4, then E to calibrate."
+        "Get near a sheave. Click a filament or press 1–4, then E."
       ], "#ffc078");
     } else if (state.screen === "paused") {
       drawOverlay("Flight paused", ["Your gondola is holding position."], "#a9f1fb");
@@ -759,7 +860,7 @@
   function frame(timestamp) {
     const delta = state.lastFrame ? Math.min((timestamp - state.lastFrame) / 1000, 0.05) : 0;
     state.lastFrame = timestamp;
-    update(delta);
+    update(delta, timestamp / 1000);
     render(timestamp / 1000);
     requestAnimationFrame(frame);
   }
@@ -780,12 +881,12 @@
   function pyrometerAt(point) {
     return state.pyrometers.find((pyrometer) =>
       Math.abs(point.x - pyrometer.x) <= 64 &&
-      point.y >= 350 && point.y <= 438
+      point.y >= 403 && point.y <= 491
     );
   }
 
   function filamentButtonAt(pyrometer, point) {
-    if (Math.abs(point.y - 413) > 11) return -1;
+    if (Math.abs(point.y - 466) > 11) return -1;
     const index = Math.round((point.x - (pyrometer.x - 36)) / 24);
     if (index < 0 || index >= filamentTypes.length) return -1;
     return Math.abs(point.x - (pyrometer.x - 36 + index * 24)) <= 10 ? index : -1;
@@ -803,12 +904,14 @@
       else if (state.screen === "paused") state.screen = "playing";
     } else if (key === "e" && !event.repeat && state.screen === "playing" &&
       state.gondola.interactionCooldown <= 0) {
-      const pyrometer = state.pyrometers.reduce((nearest, current) =>
-        Math.abs(current.x - state.gondola.x) < Math.abs(nearest.x - state.gondola.x)
-          ? current
-          : nearest
-      );
-      calibratePyrometer(pyrometer);
+      const pyrometer = nearestPyrometer();
+      if (Math.abs(pyrometer.x - state.gondola.x) <= 140 &&
+        Math.abs(446 - state.gondola.y) <= 130) {
+        calibratePyrometer(pyrometer);
+      } else {
+        pyrometer.feedback = "MOVE CLOSER";
+        pyrometer.feedbackTimer = 1;
+      }
     } else if (/^[1-4]$/.test(key) && state.screen === "playing") {
       const pyrometer = state.pyrometers.reduce((nearest, current) =>
         Math.abs(current.x - state.gondola.x) < Math.abs(nearest.x - state.gondola.x)
