@@ -23,6 +23,7 @@ Open `index.html` in a modern browser.
 - Global pyrometer activations drive conveyor reversals. Every third activation reverses the conveyor pair adjacent to the activated node, and the reversal cycle plus every belt direction are shown in the HUD.
 - Level 2 combines the full challenge: four linked nodes, distinct target filaments and temperatures, short 3.5-second regulation windows, four reversal-aware conveyors, moving gondolas, narrow platforms, active crosswind, and 75-second core protection.
 - The complete HUD shows level, score, selected and target filament colors, kiln temperatures, core safety, activation count, individual conveyor directions, crosswind strength, gondola sway angle/status, zone regulation progress, and remaining stage time.
+- The arcade main menu provides Play, Instructions, and Exit. P or Escape opens the pause menu; Resume, Restart Level, and Main Menu are available without losing reset safety.
 - Press **Enter** or click to start or restart.
 - Press **P** or **Escape** to pause or resume.
 

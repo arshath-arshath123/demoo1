@@ -91,6 +91,8 @@
   const resultRetry = document.getElementById("result-retry");
   const resultLevelTwo = document.getElementById("result-level-two");
   const resultBack = document.getElementById("result-back");
+  const mainMenu = document.getElementById("main-menu");
+  const pauseMenu = document.getElementById("pause-menu");
   let tutorialStep = 0;
   let tutorialReturnScreen = "title";
 
@@ -206,6 +208,12 @@
 
   function resetGame() {
     state.screen = "playing";
+    keys.clear();
+    pointer.active = false;
+    pointer.x = WIDTH / 2;
+    pointer.y = 337;
+    mainMenu.hidden = true;
+    pauseMenu.hidden = true;
     updateLevelChrome();
     state.failedZone = "";
     state.failureReason = "";
@@ -281,6 +289,7 @@
     state.gondola.velocityX = 0;
     state.gondola.velocityY = 0;
     state.gondola.animation = "idle";
+    state.gondola.facing = 1;
     state.gondola.interactionTimer = 0;
     state.gondola.interactionCooldown = 0;
     state.kilnZones.forEach((zone) => {
@@ -1672,6 +1681,30 @@
     context.textAlign = "left";
   }
 
+  function showMainMenu() {
+    if (tutorialDialog.open) tutorialDialog.close();
+    if (resultDialog.open) resultDialog.close();
+    state.level = levelOne;
+    updateLevelChrome();
+    state.screen = "title";
+    keys.clear();
+    pointer.active = false;
+    mainMenu.hidden = false;
+    pauseMenu.hidden = true;
+  }
+
+  function setPaused(paused) {
+    if (paused) {
+      state.screen = "paused";
+      keys.clear();
+      pointer.active = false;
+      pauseMenu.hidden = false;
+    } else if (state.screen === "paused") {
+      state.screen = "playing";
+      pauseMenu.hidden = true;
+    }
+  }
+
   function renderTutorialStep() {
     const step = tutorialSteps[tutorialStep];
     tutorialStepCount.textContent = `STEP ${tutorialStep + 1} OF ${tutorialSteps.length}`;
@@ -1777,6 +1810,23 @@
   }
 
   document.getElementById("tutorial-open").addEventListener("click", openTutorial);
+  document.getElementById("menu-play").addEventListener("click", () => resetGame());
+  document.getElementById("menu-instructions").addEventListener("click", () => {
+    mainMenu.hidden = true;
+    openTutorial();
+  });
+  document.getElementById("menu-exit").addEventListener("click", () => {
+    document.body.classList.add("game-exited");
+    mainMenu.innerHTML = `
+      <p class="arcade-menu-eyebrow">ALPINE OBSERVATORY</p>
+      <h2>Session Closed</h2>
+      <button class="arcade-menu-button primary" id="exit-return" type="button">Return to Menu</button>
+    `;
+    document.getElementById("exit-return").addEventListener("click", () => location.reload());
+  });
+  document.getElementById("pause-resume").addEventListener("click", () => setPaused(false));
+  document.getElementById("pause-restart").addEventListener("click", () => resetGame());
+  document.getElementById("pause-main-menu").addEventListener("click", () => showMainMenu());
   document.getElementById("tutorial-close").addEventListener("click", () => tutorialDialog.close());
   tutorialBack.addEventListener("click", () => {
     if (tutorialStep > 0) {
@@ -1794,6 +1844,8 @@
   tutorialDialog.addEventListener("close", () => {
     if (tutorialReturnScreen === "playing" && state.screen === "paused") {
       state.screen = "playing";
+    } else if (tutorialReturnScreen === "title") {
+      mainMenu.hidden = false;
     }
   });
   resultDialog.addEventListener("cancel", (event) => event.preventDefault());
@@ -1870,8 +1922,8 @@
         cyclePyrometer(key === "[" ? -1 : 1);
       }
     } else if (key === "p" || key === "escape") {
-      if (state.screen === "playing") state.screen = "paused";
-      else if (state.screen === "paused") state.screen = "playing";
+      if (state.screen === "playing") setPaused(true);
+      else if (state.screen === "paused") setPaused(false);
     } else if (key === "e" && !event.repeat && state.screen === "playing" &&
       state.gondola.interactionCooldown <= 0) {
       const pyrometer = state.pyrometers[state.selectedPyrometerIndex] ||
@@ -1890,7 +1942,8 @@
       selectFilament(pyrometer, Number(key) - 1);
     } else if ((key === "enter" || key === " ") &&
       (state.screen === "title" || state.screen === "gameover")) {
-      resetGame();
+      if (state.screen === "title") resetGame();
+      else resetGame();
     }
   });
 
@@ -1907,7 +1960,7 @@
   canvas.addEventListener("pointerdown", (event) => {
     const point = canvasPoint(event);
     if (state.screen === "title" || state.screen === "gameover") {
-      resetGame();
+      if (state.screen === "gameover") resetGame();
       return;
     }
     if (state.screen !== "playing") return;

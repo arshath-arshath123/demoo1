@@ -23,6 +23,20 @@
         <canvas id="game-canvas" width="960" height="600" aria-label="Gondola Pyrometer game canvas">
           Your browser does not support HTML canvas.
         </canvas>
+        <nav class="arcade-menu" id="main-menu" aria-label="Main menu">
+          <p class="arcade-menu-eyebrow">ALPINE OBSERVATORY</p>
+          <h2>Gondola Pyrometer</h2>
+          <button class="arcade-menu-button primary" id="menu-play" type="button">Play Level 1</button>
+          <button class="arcade-menu-button" id="menu-instructions" type="button">Instructions</button>
+          <button class="arcade-menu-button danger" id="menu-exit" type="button">Exit</button>
+        </nav>
+        <nav class="pause-menu" id="pause-menu" aria-label="Pause menu" hidden>
+          <p class="arcade-menu-eyebrow">FLIGHT SUSPENDED</p>
+          <h2>Paused</h2>
+          <button class="arcade-menu-button primary" id="pause-resume" type="button">Resume</button>
+          <button class="arcade-menu-button" id="pause-restart" type="button">Restart Level</button>
+          <button class="arcade-menu-button" id="pause-main-menu" type="button">Main Menu</button>
+        </nav>
       </section>
 
       <footer class="game-footer">
