@@ -22,6 +22,14 @@
     fixedTargetColors: true,
     survivalDuration: 60
   };
+  const levelTwo = {
+    number: 2,
+    title: "SUMMIT CROSSING",
+    crosswindEnabled: true,
+    conveyorReversalEnabled: true,
+    fixedTargetColors: true,
+    survivalDuration: 75
+  };
   const tutorialSteps = [
     {
       title: "Move through the gondola",
@@ -94,6 +102,11 @@
     heat: 36,
     activationCount: 0,
     conveyorEventTimer: 0,
+    crosswind: 0,
+    gondolas: [
+      { x: 276, phase: 0, scale: 0.8, color: "#c8d9d8" },
+      { x: 703, phase: 1.8, scale: 0.76, color: "#e2b580" }
+    ],
     conveyors: [
       { x: 75, direction: 1, cargoPositions: [12, 44, 76] },
       { x: WIDTH - 75, direction: -1, cargoPositions: [12, 44, 76] }
@@ -163,8 +176,24 @@
     [[574, HEIGHT], [626, 494], [687, 471], [748, 432], [817, 452], [880, 419], [WIDTH, 442]]
   ];
 
+  function updateLevelChrome() {
+    const edition = document.querySelector(".edition");
+    const footerNote = document.querySelector(".footer-note");
+    if (edition) {
+      edition.textContent = state.level.number === 2
+        ? "LEVEL 2 · SUMMIT CROSSING"
+        : "LEVEL 1 · FIRST ASCENT";
+    }
+    if (footerNote) {
+      footerNote.textContent = state.level.number === 2
+        ? "Level 2 · Reversing belts · Crosswind active"
+        : "Level 1 · Stable belts · Crosswind off";
+    }
+  }
+
   function resetGame() {
     state.screen = "playing";
+    updateLevelChrome();
     state.failedZone = "";
     state.failureReason = "";
     state.elapsed = 0;
@@ -174,9 +203,55 @@
     state.heat = 0;
     state.activationCount = 0;
     state.conveyorEventTimer = 0;
+    state.crosswind = 0;
+
+    if (state.level.number === 2) {
+      state.conveyors.splice(0, state.conveyors.length,
+        { x: 120, direction: 1, cargoPositions: [8, 32, 56, 80] },
+        { x: 350, direction: -1, cargoPositions: [4, 27, 52, 76] },
+        { x: 610, direction: 1, cargoPositions: [10, 36, 61, 84] },
+        { x: 840, direction: -1, cargoPositions: [7, 30, 55, 79] }
+      );
+      state.kilnZones.splice(0, state.kilnZones.length,
+        { x: 90, label: "ICE WORKS", initialTemperature: 38, temperature: 38, initialTargetFilament: "green", targetTemperature: 45, heatingRate: 1.55, coolingRate: 8.4, safeLimit: 84, targetFilament: "green", regulatedOnce: false, regulatedTimer: 0, feedback: "READY", feedbackTimer: 0, core: { temperature: 38, temperatureTolerance: 7, meltingThreshold: 101, responseRate: 0.95, warning: false } },
+        { x: 335, label: "SHEAVE EAST", initialTemperature: 64, temperature: 64, initialTargetFilament: "yellow", targetTemperature: 65, heatingRate: 1.75, coolingRate: 9.2, safeLimit: 88, targetFilament: "yellow", regulatedOnce: false, regulatedTimer: 0, feedback: "READY", feedbackTimer: 0, core: { temperature: 64, temperatureTolerance: 8, meltingThreshold: 106, responseRate: 0.82, warning: false } },
+        { x: 625, label: "RIDGE KILN", initialTemperature: 72, temperature: 72, initialTargetFilament: "red", targetTemperature: 82, heatingRate: 1.9, coolingRate: 10.2, safeLimit: 94, targetFilament: "red", regulatedOnce: false, regulatedTimer: 0, feedback: "READY", feedbackTimer: 0, core: { temperature: 72, temperatureTolerance: 9, meltingThreshold: 112, responseRate: 0.78, warning: false } },
+        { x: 870, label: "SUMMIT CORE", initialTemperature: 44, temperature: 44, initialTargetFilament: "blue", targetTemperature: 30, heatingRate: 1.5, coolingRate: 7.8, safeLimit: 82, targetFilament: "blue", regulatedOnce: false, regulatedTimer: 0, feedback: "READY", feedbackTimer: 0, core: { temperature: 44, temperatureTolerance: 7, meltingThreshold: 100, responseRate: 0.88, warning: false } }
+      );
+      state.pyrometers.splice(0, state.pyrometers.length,
+        { x: 205, zoneIndex: 0, temperature: 38, filament: "green", feedback: "READY", feedbackTimer: 0 },
+        { x: 405, zoneIndex: 1, temperature: 64, filament: "green", feedback: "READY", feedbackTimer: 0 },
+        { x: 555, zoneIndex: 2, temperature: 72, filament: "green", feedback: "READY", feedbackTimer: 0 },
+        { x: 755, zoneIndex: 3, temperature: 44, filament: "green", feedback: "READY", feedbackTimer: 0 }
+      );
+      state.gondolas.splice(0, state.gondolas.length,
+        { x: 170, baseX: 170, range: 74, phase: 0, scale: 0.72, color: "#c8d9d8" },
+        { x: 480, baseX: 480, range: 86, phase: 1.4, scale: 0.76, color: "#e2b580" },
+        { x: 690, baseX: 690, range: 68, phase: 2.8, scale: 0.72, color: "#a9f1fb" },
+        { x: 790, baseX: 790, range: 58, phase: 4.1, scale: 0.68, color: "#d8c5ef" }
+      );
+    } else {
+      state.conveyors.splice(0, state.conveyors.length,
+        { x: 75, direction: 1, cargoPositions: [12, 44, 76] },
+        { x: WIDTH - 75, direction: -1, cargoPositions: [12, 44, 76] }
+      );
+      state.kilnZones.splice(0, state.kilnZones.length,
+        { x: 75, label: "HIGH CAMP", initialTemperature: 36, temperature: 36, initialTargetFilament: "green", targetTemperature: 45, heatingRate: 1.2, coolingRate: 7.5, safeLimit: 88, targetFilament: "green", regulatedOnce: false, regulatedTimer: 0, feedback: "READY", feedbackTimer: 0, core: { temperature: 36, temperatureTolerance: 8, meltingThreshold: 105, responseRate: 0.9, warning: false } },
+        { x: WIDTH - 75, label: "KILN HOUSE", initialTemperature: 60, temperature: 60, initialTargetFilament: "yellow", targetTemperature: 65, heatingRate: 1.4, coolingRate: 9.2, safeLimit: 92, targetFilament: "yellow", regulatedOnce: false, regulatedTimer: 0, feedback: "READY", feedbackTimer: 0, core: { temperature: 60, temperatureTolerance: 10, meltingThreshold: 112, responseRate: 0.75, warning: false } }
+      );
+      state.pyrometers.splice(0, state.pyrometers.length,
+        { x: 266, zoneIndex: 0, temperature: 36, filament: "green", feedback: "READY", feedbackTimer: 0 },
+        { x: 694, zoneIndex: 1, temperature: 60, filament: "green", feedback: "READY", feedbackTimer: 0 }
+      );
+      state.gondolas.splice(0, state.gondolas.length,
+        { x: 276, baseX: 276, range: 0, phase: 0, scale: 0.8, color: "#c8d9d8" },
+        { x: 703, baseX: 703, range: 0, phase: 1.8, scale: 0.76, color: "#e2b580" }
+      );
+    }
+
     state.conveyors.forEach((conveyor) => {
       conveyor.direction = conveyor.x < WIDTH / 2 ? 1 : -1;
-      conveyor.cargoPositions = [12, 44, 76];
+      if (!conveyor.cargoPositions) conveyor.cargoPositions = [12, 44, 76];
     });
     state.spawnTimer = 0.3;
     state.gondola.x = WIDTH / 2;
@@ -205,7 +280,7 @@
     });
     state.heat = Math.max(...state.kilnZones.map((zone) => zone.temperature));
     state.frost = [];
-    for (let i = 0; i < 4; i += 1) spawnFrost();
+    for (let i = 0; i < (state.level.number === 2 ? 7 : 4); i += 1) spawnFrost();
   }
 
   function spawnFrost() {
@@ -230,14 +305,15 @@
   function showRunResult() {
     const won = state.screen === "won";
     resultTitle.textContent = won
-      ? "Level 1 complete"
+      ? `Level ${state.level.number} complete`
       : state.failedZone
         ? "Core melted"
         : "Objective incomplete";
     resultDescription.textContent = won
-      ? `Both kiln zones regulated and every core safe. Final score: ${state.score}.`
+      ? `${state.kilnZones.length} kiln zones regulated and every core safe. Final score: ${state.score}.`
       : `${state.failureReason} Score: ${state.score}.`;
-    resultLevelTwo.hidden = !won;
+    resultRetry.textContent = `Retry Level ${state.level.number}`;
+    resultLevelTwo.hidden = !won || state.level.number === 2;
     resultBack.hidden = true;
     if (!resultDialog.open) resultDialog.showModal();
   }
@@ -281,8 +357,8 @@
 
   function getSolidObjects(time) {
     const objects = [];
-    [75, WIDTH - 75].forEach((x) => {
-      objects.push({ type: "kiln station", left: x - 51, top: 235, right: x + 51, bottom: 313 });
+    state.kilnZones.forEach((zone) => {
+      objects.push({ type: "kiln station", left: zone.x - 51, top: 235, right: zone.x + 51, bottom: 313 });
     });
     state.conveyors.forEach((conveyor) => {
       objects.push({
@@ -302,19 +378,20 @@
         bottom: 491
       });
     });
-    [266, 694].forEach((x) => {
-      objects.push({ type: "service platform", left: x - 82, top: 462, right: x + 82, bottom: 476 });
+    state.pyrometers.forEach((pyrometer) => {
+      const platformWidth = state.level.number === 2 ? 54 : 82;
+      objects.push({ type: "service platform", left: pyrometer.x - platformWidth, top: 462, right: pyrometer.x + platformWidth, bottom: 476 });
     });
-    [276, 703].forEach((x, index) => {
-      const scale = index === 0 ? 0.8 : 0.76;
-      const sway = Math.sin(time * 1.1 + x) * 2;
-      const centerY = cableY(x) + 32 + sway;
-      const halfWidth = 22 * scale;
+    state.gondolas.forEach((gondola, index) => {
+      const scale = gondola.scale;
+      const sway = Math.sin(time * 1.1 + gondola.phase) * 2;
+      const centerY = cableY(gondola.x) + 32 + sway;
+      const halfWidth = (state.level.number === 2 ? 17 : 22) * scale;
       objects.push({
         type: "gondola platform",
-        left: x - halfWidth,
+        left: gondola.x - halfWidth,
         top: centerY - 13 * scale,
-        right: x + halfWidth,
+        right: gondola.x + halfWidth,
         bottom: centerY + 16 * scale
       });
     });
@@ -402,13 +479,25 @@
 
     state.elapsed += delta;
     state.conveyorEventTimer = Math.max(0, state.conveyorEventTimer - delta);
+    if (state.level.crosswindEnabled) {
+      state.crosswind = Math.sin(state.elapsed * 0.72) * 18;
+    } else {
+      state.crosswind = 0;
+    }
+    if (state.level.number === 2) {
+      state.gondolas.forEach((gondola) => {
+        if (gondola.baseX !== undefined) {
+          gondola.x = gondola.baseX + Math.sin(state.elapsed * 0.38 + gondola.phase) * gondola.range;
+        }
+      });
+    }
     state.conveyors.forEach((conveyor) => {
       conveyor.cargoPositions = conveyor.cargoPositions.map((position) =>
         (position + conveyor.direction * 72 * delta + 94) % 94
       );
     });
     state.spawnTimer -= delta;
-    if (state.spawnTimer <= 0 && state.frost.length < 5) {
+    if (state.spawnTimer <= 0 && state.frost.length < (state.level.number === 2 ? 9 : 5)) {
       spawnFrost();
       state.spawnTimer = 1.15;
     }
@@ -433,6 +522,7 @@
       state.gondola.facing = Math.sign(deltaX || conveyorDrift);
     }
     if (direction !== 0) state.gondola.facing = direction;
+    if (state.crosswind !== 0) deltaX += state.crosswind * delta;
     moveGondola(deltaX, verticalDirection * state.gondola.verticalSpeed * delta, time);
     state.gondola.animationTime += delta;
     state.gondola.interactionTimer = Math.max(0, state.gondola.interactionTimer - delta);
@@ -555,11 +645,13 @@
     drawCloud((WIDTH - time * 5 + 300) % (WIDTH + 280) - 140, 361, 1.7, 0.15);
     drawCliffs(time);
     drawCable();
-    drawStation(75, state.kilnZones[0], state.conveyors[0], time, false);
-    drawStation(WIDTH - 75, state.kilnZones[1], state.conveyors[1], time, true);
+    state.kilnZones.forEach((zone, index) => {
+      drawStation(zone.x, zone, state.conveyors[Math.min(index, state.conveyors.length - 1)], time, index % 2 === 1);
+    });
     drawPyrometers(time);
-    drawCabin(276, time, 0.8, "#c8d9d8");
-    drawCabin(703, time + 1.8, 0.76, "#e2b580");
+    state.gondolas.forEach((gondola) => {
+      drawCabin(gondola.x, time + gondola.phase, gondola.scale, gondola.color);
+    });
     drawSnowfall(time);
   }
 
@@ -616,8 +708,10 @@
   }
 
   function drawCable() {
-    [266, 694].forEach((x) => {
+    state.pyrometers.forEach((pyrometer) => {
+      const x = pyrometer.x;
       const y = cableY(x);
+      const platformWidth = state.level.number === 2 ? 54 : 82;
       context.strokeStyle = "rgba(54, 72, 81, 0.78)";
       context.lineWidth = 7;
       context.beginPath();
@@ -642,11 +736,11 @@
       context.arc(x + 8, y - 1, 4, 0, Math.PI * 2);
       context.fill();
       context.fillStyle = "#405964";
-      context.fillRect(x - 82, 462, 164, 12);
+      context.fillRect(x - platformWidth, 462, platformWidth * 2, 12);
       context.fillStyle = "#d6e1dc";
-      context.fillRect(x - 82, 462, 164, 3);
+      context.fillRect(x - platformWidth, 462, platformWidth * 2, 3);
       context.fillStyle = "#b9c9c4";
-      context.fillRect(x - 76, 474, 152, 3);
+      context.fillRect(x - platformWidth + 6, 474, platformWidth * 2 - 12, 3);
     });
 
     context.strokeStyle = "rgba(40, 54, 67, 0.88)";
@@ -1147,19 +1241,22 @@
     context.textAlign = "right";
     context.fillStyle = "#f3eee6";
     context.fillText(
-      `ZONES ${state.kilnZones.filter((zone) => zone.regulatedOnce).length}/2`,
+      `ZONES ${state.kilnZones.filter((zone) => zone.regulatedOnce).length}/${state.kilnZones.length}`,
       centerHudX + 406,
       44
     );
     context.textAlign = "left";
     context.font = "9px 'DM Mono', monospace";
     state.kilnZones.forEach((zone, index) => {
-      const zoneLeft = centerHudX + 14 + index * 202;
+      const zoneLeft = state.level.number === 2
+        ? centerHudX + 14 + (index % 2) * 202
+        : centerHudX + 14 + index * 202;
+      const zoneY = state.level.number === 2 && index >= 2 ? 72 : 62;
       context.fillStyle = "#c5d5d0";
-      context.fillText(zone.label, zoneLeft, 62);
+      context.fillText(zone.label, zoneLeft, zoneY);
       context.textAlign = "right";
       context.fillStyle = isZoneSafe(zone) ? "#8ce3ed" : "#ff8175";
-      context.fillText(isZoneSafe(zone) ? "CORE SAFE" : "CORE WARNING", zoneLeft + 188, 62);
+      context.fillText(isZoneSafe(zone) ? "CORE SAFE" : "CORE WARNING", zoneLeft + 188, zoneY);
       context.textAlign = "left";
     });
     const beltDirection = (conveyor, index) => {
@@ -1225,10 +1322,10 @@
     if (state.screen !== "playing") return;
     const remainingZone = state.kilnZones.find((zone) => !zone.regulatedOnce);
     const message = !remainingZone
-      ? "CHALLENGE COMPLETE · Both kilns regulated. Keep both cores safe."
+      ? `CHALLENGE COMPLETE · All ${state.kilnZones.length} kilns regulated. Keep every core safe.`
       : state.kilnZones.some((zone) => zone.regulatedOnce)
-        ? `ZONE REGULATED · Match ${remainingZone.label} to complete Level 1.`
-        : "CHALLENGE · Match both target filaments to regulate both kilns.";
+        ? `ZONE REGULATED · Match ${remainingZone.label} to complete Level ${state.level.number}.`
+        : `CHALLENGE · Match all target filaments to regulate ${state.kilnZones.length} kilns.`;
     context.fillStyle = "rgba(25, 43, 48, 0.88)";
     context.beginPath();
     context.roundRect(258, 148, 444, 28, 7);
@@ -1349,8 +1446,8 @@
         `Score: ${state.score} · Frost collected: ${state.frostCollected}`
       ], "#ff9072");
     } else if (state.screen === "won") {
-      drawOverlay("Level 1 complete", [
-        "Both kiln zones regulated; every fragile core is safe.",
+      drawOverlay(`Level ${state.level.number} complete`, [
+        `${state.kilnZones.length} kiln zones regulated; every fragile core is safe.`,
         `Final score: ${state.score}`
       ], "#8ce3ed");
     }
@@ -1386,14 +1483,14 @@
   });
   resultDialog.addEventListener("cancel", (event) => event.preventDefault());
   resultRetry.addEventListener("click", () => {
+    resultRetry.textContent = `Retry Level ${state.level.number}`;
     resultDialog.close();
     resetGame();
   });
   resultLevelTwo.addEventListener("click", () => {
-    resultTitle.textContent = "Level 2 coming soon";
-    resultDescription.textContent = "The next tramway route is not available yet. Retry Level 1 to play again.";
-    resultLevelTwo.hidden = true;
-    resultBack.hidden = false;
+    state.level = levelTwo;
+    resultDialog.close();
+    resetGame();
   });
   resultBack.addEventListener("click", showRunResult);
 
