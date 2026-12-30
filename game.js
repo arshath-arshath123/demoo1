@@ -101,6 +101,9 @@
     safeScoreTimer: 0,
     heat: 36,
     activationCount: 0,
+    reversalCycle: 0,
+    reversalGroups: [],
+    lastReversedActivation: 0,
     conveyorEventTimer: 0,
     crosswind: 0,
     windStrength: 0,
@@ -164,8 +167,8 @@
       }
     ],
     pyrometers: [
-      { id: "N1", label: "NORTH NODE", x: 266, zoneIndex: 0, temperature: 36, filament: "green", allowedFilaments: ["green", "blue"], targetTemperature: 45, activated: false, activationTimer: 0, networkLinks: ["N2"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 },
-      { id: "N2", label: "RIDGE NODE", x: 694, zoneIndex: 1, temperature: 60, filament: "green", allowedFilaments: ["yellow", "red"], targetTemperature: 65, activated: false, activationTimer: 0, networkLinks: ["N1"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 }
+      { id: "N1", label: "NORTH NODE", x: 266, zoneIndex: 0, temperature: 36, filament: "green", allowedFilaments: ["green", "blue"], targetTemperature: 45, activated: false, activationTimer: 0, adjacentConveyors: [0], networkLinks: ["N2"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 },
+      { id: "N2", label: "RIDGE NODE", x: 694, zoneIndex: 1, temperature: 60, filament: "green", allowedFilaments: ["yellow", "red"], targetTemperature: 65, activated: false, activationTimer: 0, adjacentConveyors: [1], networkLinks: ["N1"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 }
     ],
     frost: []
   };
@@ -205,6 +208,9 @@
     state.safeScoreTimer = 0;
     state.heat = 0;
     state.activationCount = 0;
+    state.reversalCycle = 0;
+    state.reversalGroups = [];
+    state.lastReversedActivation = 0;
     state.conveyorEventTimer = 0;
     state.crosswind = 0;
     state.windStrength = state.level.crosswindEnabled ? 72 : 0;
@@ -225,10 +231,10 @@
         { x: 870, label: "SUMMIT CORE", initialTemperature: 44, temperature: 44, initialTargetFilament: "blue", targetTemperature: 30, heatingRate: 1.5, coolingRate: 7.8, safeLimit: 82, targetFilament: "blue", regulatedOnce: false, regulatedTimer: 0, feedback: "READY", feedbackTimer: 0, core: { temperature: 44, temperatureTolerance: 7, meltingThreshold: 100, responseRate: 0.88, warning: false } }
       );
       state.pyrometers.splice(0, state.pyrometers.length,
-        { id: "N1", label: "ICE NODE", x: 205, zoneIndex: 0, temperature: 38, filament: "green", allowedFilaments: ["green", "blue"], targetTemperature: 45, activated: false, activationTimer: 0, networkLinks: ["N2"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 },
-        { id: "N2", label: "EAST NODE", x: 405, zoneIndex: 1, temperature: 64, filament: "yellow", allowedFilaments: ["yellow", "red"], targetTemperature: 65, activated: false, activationTimer: 0, networkLinks: ["N1", "N3"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 },
-        { id: "N3", label: "RIDGE NODE", x: 555, zoneIndex: 2, temperature: 72, filament: "red", allowedFilaments: ["red", "yellow"], targetTemperature: 82, activated: false, activationTimer: 0, networkLinks: ["N2", "N4"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 },
-        { id: "N4", label: "SUMMIT NODE", x: 755, zoneIndex: 3, temperature: 44, filament: "blue", allowedFilaments: ["blue", "green"], targetTemperature: 30, activated: false, activationTimer: 0, networkLinks: ["N3"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 }
+          { id: "N1", label: "ICE NODE", x: 205, zoneIndex: 0, temperature: 38, filament: "green", allowedFilaments: ["green", "blue"], targetTemperature: 45, activated: false, activationTimer: 0, adjacentConveyors: [0, 1], networkLinks: ["N2"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 },
+          { id: "N2", label: "EAST NODE", x: 405, zoneIndex: 1, temperature: 64, filament: "yellow", allowedFilaments: ["yellow", "red"], targetTemperature: 65, activated: false, activationTimer: 0, adjacentConveyors: [0, 1], networkLinks: ["N1", "N3"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 },
+          { id: "N3", label: "RIDGE NODE", x: 555, zoneIndex: 2, temperature: 72, filament: "red", allowedFilaments: ["red", "yellow"], targetTemperature: 82, activated: false, activationTimer: 0, adjacentConveyors: [2, 3], networkLinks: ["N2", "N4"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 },
+          { id: "N4", label: "SUMMIT NODE", x: 755, zoneIndex: 3, temperature: 44, filament: "blue", allowedFilaments: ["blue", "green"], targetTemperature: 30, activated: false, activationTimer: 0, adjacentConveyors: [2, 3], networkLinks: ["N3"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 }
       );
       state.gondolas.splice(0, state.gondolas.length,
         { x: 170, baseX: 170, range: 74, phase: 0, scale: 0.72, color: "#c8d9d8" },
@@ -246,8 +252,8 @@
         { x: WIDTH - 75, label: "KILN HOUSE", initialTemperature: 60, temperature: 60, initialTargetFilament: "yellow", targetTemperature: 65, heatingRate: 1.4, coolingRate: 9.2, safeLimit: 92, targetFilament: "yellow", regulatedOnce: false, regulatedTimer: 0, feedback: "READY", feedbackTimer: 0, core: { temperature: 60, temperatureTolerance: 10, meltingThreshold: 112, responseRate: 0.75, warning: false } }
       );
       state.pyrometers.splice(0, state.pyrometers.length,
-        { id: "N1", label: "NORTH NODE", x: 266, zoneIndex: 0, temperature: 36, filament: "green", allowedFilaments: ["green", "blue"], targetTemperature: 45, activated: false, activationTimer: 0, networkLinks: ["N2"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 },
-        { id: "N2", label: "RIDGE NODE", x: 694, zoneIndex: 1, temperature: 60, filament: "yellow", allowedFilaments: ["yellow", "red"], targetTemperature: 65, activated: false, activationTimer: 0, networkLinks: ["N1"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 }
+        { id: "N1", label: "NORTH NODE", x: 266, zoneIndex: 0, temperature: 36, filament: "green", allowedFilaments: ["green", "blue"], targetTemperature: 45, activated: false, activationTimer: 0, adjacentConveyors: [0], networkLinks: ["N2"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 },
+        { id: "N2", label: "RIDGE NODE", x: 694, zoneIndex: 1, temperature: 60, filament: "yellow", allowedFilaments: ["yellow", "red"], targetTemperature: 65, activated: false, activationTimer: 0, adjacentConveyors: [1], networkLinks: ["N1"], networkPulse: 0, feedback: "READY", feedbackTimer: 0 }
       );
       state.gondolas.splice(0, state.gondolas.length,
         { x: 276, baseX: 276, range: 0, phase: 0, scale: 0.8, color: "#c8d9d8" },
@@ -257,6 +263,8 @@
 
     state.conveyors.forEach((conveyor) => {
       conveyor.direction = conveyor.x < WIDTH / 2 ? 1 : -1;
+      conveyor.reversalCount = 0;
+      conveyor.lastReversedActivation = 0;
       if (!conveyor.cargoPositions) conveyor.cargoPositions = [12, 44, 76];
     });
     state.spawnTimer = 0.3;
@@ -341,6 +349,26 @@
     state.gondola.interactionTimer = 0.42;
   }
 
+  function reverseAdjacentConveyors(pyrometer) {
+    const adjacentIndexes = pyrometer.adjacentConveyors || [];
+    const reversedIndexes = [];
+    adjacentIndexes.forEach((index) => {
+      const conveyor = state.conveyors[index];
+      if (conveyor) {
+        conveyor.direction *= -1;
+        conveyor.reversalCount = (conveyor.reversalCount || 0) + 1;
+        conveyor.lastReversedActivation = state.activationCount;
+        reversedIndexes.push(index);
+      }
+    });
+    state.reversalCycle = Math.floor(state.activationCount / 3);
+    state.reversalGroups = reversedIndexes;
+    state.lastReversedActivation = state.activationCount;
+    state.conveyorEventTimer = 3.5;
+    pyrometer.feedback = `ADJACENT BELTS ${reversedIndexes.map((index) => index + 1).join("+")} REVERSED`;
+    pyrometer.feedbackTimer = 3.5;
+  }
+
   function calibratePyrometer(pyrometer) {
     const zone = state.kilnZones[pyrometer.zoneIndex];
     const matched = pyrometer.filament === zone.targetFilament;
@@ -366,12 +394,7 @@
       state.score += 100;
       zone.regulatedOnce = true;
       if (state.activationCount % 3 === 0 && state.level.conveyorReversalEnabled) {
-        state.conveyors.forEach((conveyor) => {
-          conveyor.direction *= -1;
-        });
-        state.conveyorEventTimer = 3.5;
-        pyrometer.feedback = "BELTS REVERSED";
-        pyrometer.feedbackTimer = 3.5;
+        reverseAdjacentConveyors(pyrometer);
       }
     } else {
       zone.feedback = `NEED ${zone.targetFilament.toUpperCase()}`;
@@ -1384,8 +1407,11 @@
     context.fillStyle = "#a9f1fb";
     context.textAlign = "center";
     context.font = "9px 'DM Mono', monospace";
+    const beltStatus = state.conveyors.map((conveyor, index) =>
+      `B${index + 1}:${conveyor.direction > 0 ? "→" : "←"}`
+    ).join(" ");
     context.fillText(
-      `SURVIVE ${Math.ceil(Math.max(0, state.level.survivalDuration - state.elapsed))}s · BELTS ${beltDirection(state.conveyors[0], 0)} · ${beltDirection(state.conveyors[1], 1)}`,
+      `SURVIVE ${Math.ceil(Math.max(0, state.level.survivalDuration - state.elapsed))}s · ${beltStatus} · CYCLE ${state.reversalCycle}`,
       centerHudX + 210,
       81
     );
@@ -1426,7 +1452,7 @@
   function drawConveyorEvent(time) {
     if (state.screen !== "playing" || state.conveyorEventTimer <= 0) return;
     const opacity = 0.78 + (Math.sin(time * 10) + 1) * 0.1;
-    const direction = state.conveyors[0].direction > 0 ? "INBOUND" : "OUTBOUND";
+    const beltLabels = state.reversalGroups.map((index) => `B${index + 1}`).join(" + ");
     context.fillStyle = `rgba(59, 43, 26, ${opacity})`;
     context.beginPath();
     context.roundRect(340, 148, 280, 28, 7);
@@ -1437,7 +1463,11 @@
     context.fillStyle = "#ffd08b";
     context.textAlign = "center";
     context.font = "500 10px 'DM Mono', monospace";
-    context.fillText(`CONVEYORS REVERSED · ${direction}`, WIDTH / 2, 166);
+    context.fillText(
+      `CYCLE ${state.reversalCycle} · ${beltLabels || "BELTS"} REVERSED`,
+      WIDTH / 2,
+      166
+    );
     context.textAlign = "left";
   }
 
