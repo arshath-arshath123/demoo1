@@ -22,8 +22,11 @@
     score: 0,
     heat: 36,
     activationCount: 0,
-    conveyorDirection: 1,
     conveyorEventTimer: 0,
+    conveyors: [
+      { x: 75, direction: 1, cargoPositions: [12, 44, 76] },
+      { x: WIDTH - 75, direction: -1, cargoPositions: [12, 44, 76] }
+    ],
     spawnTimer: 0,
     lastFrame: 0,
     gondola: {
@@ -92,8 +95,11 @@
     state.score = 0;
     state.heat = 0;
     state.activationCount = 0;
-    state.conveyorDirection = 1;
     state.conveyorEventTimer = 0;
+    state.conveyors.forEach((conveyor) => {
+      conveyor.direction = conveyor.x < WIDTH / 2 ? 1 : -1;
+      conveyor.cargoPositions = [12, 44, 76];
+    });
     state.spawnTimer = 0.3;
     state.gondola.x = WIDTH / 2;
     state.gondola.y = 337;
@@ -154,7 +160,9 @@
       pyrometer.feedback = "MATCH · REGULATED";
       state.activationCount += 1;
       if (state.activationCount % 3 === 0) {
-        state.conveyorDirection *= -1;
+        state.conveyors.forEach((conveyor) => {
+          conveyor.direction *= -1;
+        });
         state.conveyorEventTimer = 3.5;
         pyrometer.feedback = "BELTS REVERSED";
         pyrometer.feedbackTimer = 3.5;
@@ -173,7 +181,15 @@
     const objects = [];
     [75, WIDTH - 75].forEach((x) => {
       objects.push({ type: "kiln station", left: x - 51, top: 235, right: x + 51, bottom: 313 });
-      objects.push({ type: "conveyor belt", left: x - 48, top: 313, right: x + 48, bottom: 328 });
+    });
+    state.conveyors.forEach((conveyor) => {
+      objects.push({
+        type: "conveyor belt",
+        left: conveyor.x - 48,
+        top: 313,
+        right: conveyor.x + 48,
+        bottom: 328
+      });
     });
     state.pyrometers.forEach((pyrometer) => {
       objects.push({
@@ -260,11 +276,32 @@
     );
   }
 
+  function getConveyorDrift(x, y, delta) {
+    const playerTop = y - 25;
+    const playerBottom = y + 26;
+    return state.conveyors.reduce((drift, conveyor) => {
+      const beltTop = 313;
+      const beltBottom = 328;
+      if (playerTop >= beltBottom || playerBottom <= beltTop) return drift;
+
+      const distance = Math.abs(x - conveyor.x);
+      const contactRange = 103;
+      if (distance >= contactRange) return drift;
+      const strength = Math.min(1, (contactRange - distance) / 16);
+      return drift + conveyor.direction * 65 * delta * strength;
+    }, 0);
+  }
+
   function update(delta, time) {
     if (state.screen !== "playing") return;
 
     state.elapsed += delta;
     state.conveyorEventTimer = Math.max(0, state.conveyorEventTimer - delta);
+    state.conveyors.forEach((conveyor) => {
+      conveyor.cargoPositions = conveyor.cargoPositions.map((position) =>
+        (position + conveyor.direction * 72 * delta + 94) % 94
+      );
+    });
     state.spawnTimer -= delta;
     if (state.spawnTimer <= 0 && state.frost.length < 5) {
       spawnFrost();
@@ -283,6 +320,12 @@
       if (movingHorizontally) state.gondola.facing = Math.sign(difference);
       deltaX = Math.sign(difference) *
         Math.min(Math.abs(difference), state.gondola.speed * delta);
+    }
+    const conveyorDrift = getConveyorDrift(state.gondola.x, state.gondola.y, delta);
+    deltaX += conveyorDrift;
+    if (Math.abs(conveyorDrift) > 0) {
+      movingHorizontally = true;
+      state.gondola.facing = Math.sign(deltaX || conveyorDrift);
     }
     if (direction !== 0) state.gondola.facing = direction;
     moveGondola(deltaX, verticalDirection * state.gondola.verticalSpeed * delta, time);
@@ -382,8 +425,8 @@
     drawCloud((WIDTH - time * 5 + 300) % (WIDTH + 280) - 140, 361, 1.7, 0.15);
     drawCliffs(time);
     drawCable();
-    drawStation(75, state.kilnZones[0], time, false);
-    drawStation(WIDTH - 75, state.kilnZones[1], time, true);
+    drawStation(75, state.kilnZones[0], state.conveyors[0], time, false);
+    drawStation(WIDTH - 75, state.kilnZones[1], state.conveyors[1], time, true);
     drawPyrometers(time);
     drawCabin(276, time, 0.8, "#c8d9d8");
     drawCabin(703, time + 1.8, 0.76, "#e2b580");
@@ -559,7 +602,7 @@
     context.textAlign = "left";
   }
 
-  function drawStation(x, zone, time, glowing) {
+  function drawStation(x, zone, conveyor, time, glowing) {
     const y = 278;
     const heat = glowing ? 1 + Math.sin(time * 2) * 0.12 : 0.58;
     context.fillStyle = "#526674";
@@ -645,14 +688,21 @@
     context.fillStyle = "#93a9a7";
     context.fillRect(x - 47, y + 35, 94, 2);
     context.fillStyle = "rgba(201, 219, 213, 0.48)";
-    const beltOffset = ((time * 26 * state.conveyorDirection) % 14 + 14) % 14;
+    const beltOffset = ((time * 26 * conveyor.direction) % 14 + 14) % 14;
     for (let mark = -1; mark < 8; mark += 1) {
       const beltX = x - 44 + mark * 14 + beltOffset;
       if (beltX <= x + 43) context.fillRect(beltX, y + 39, 7, 2);
     }
+    conveyor.cargoPositions.forEach((position, index) => {
+      const cargoX = x - 47 + position;
+      context.fillStyle = index === 1 ? "#d9c18a" : "#b9c9bd";
+      context.fillRect(cargoX - 4, y + 28, 8, 7);
+      context.fillStyle = "rgba(36, 54, 60, 0.72)";
+      context.fillRect(cargoX - 2, y + 30, 4, 2);
+    });
     context.fillStyle = "#dbe8df";
     context.beginPath();
-    if (state.conveyorDirection > 0) {
+    if (conveyor.direction > 0) {
       context.moveTo(x + 33, y + 36);
       context.lineTo(x + 42, y + 40);
       context.lineTo(x + 33, y + 44);
@@ -975,7 +1025,7 @@
   function drawConveyorEvent(time) {
     if (state.screen !== "playing" || state.conveyorEventTimer <= 0) return;
     const opacity = 0.78 + (Math.sin(time * 10) + 1) * 0.1;
-    const direction = state.conveyorDirection > 0 ? "RIGHT" : "LEFT";
+    const direction = state.conveyors[0].direction > 0 ? "INBOUND" : "OUTBOUND";
     context.fillStyle = `rgba(59, 43, 26, ${opacity})`;
     context.beginPath();
     context.roundRect(340, 148, 280, 28, 7);
